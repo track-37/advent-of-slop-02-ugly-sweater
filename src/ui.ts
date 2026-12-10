@@ -2,6 +2,7 @@
 // swatches and remove; a drop veil for drag & drop; paste from the clipboard.
 
 import { PALETTES } from './knit';
+import { type SearchResult, searchImages, fetchAsBlobUrl } from './search';
 
 export interface UiCallbacks {
   /** Add image files. `at` is the drop point in client coordinates, null = centre. */
@@ -16,6 +17,7 @@ export interface UiCallbacks {
   onTextInput(value: string): void;
   onTextColor(hex: string): void;
   onTextSize(size: number): void;
+  onAddImage(url: string, at: { clientX: number; clientY: number } | null): void;
 }
 
 export interface Ui {
@@ -155,6 +157,93 @@ const css = `
     border-color: #e2ab2f;
     box-shadow: 0 0 0 2px #0f3b2d, 0 0 0 4px #e2ab2f;
   }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 96px;
+    transform: translateX(-50%);
+    z-index: 45;
+    background: #b8232f;
+    color: #f6ecd6;
+    padding: 8px 14px;
+    border-radius: 10px;
+    font: 600 0.85rem system-ui, sans-serif;
+    box-shadow: 0 8px 24px rgba(20, 10, 5, 0.4);
+  }
+  .toast[hidden] { display: none; }
+  .drag-ghost {
+    position: fixed;
+    z-index: 50;
+    width: 96px;
+    height: 96px;
+    object-fit: cover;
+    border-radius: 10px;
+    pointer-events: none;
+    opacity: 0.9;
+    box-shadow: 0 8px 24px rgba(20, 10, 5, 0.4);
+  }
+  .drag-ghost[hidden] { display: none; }
+  .search-card {
+    position: fixed;
+    top: 44px;
+    right: 12px;
+    z-index: 31;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(320px, calc(100vw - 24px));
+    max-height: calc(100dvh - 60px);
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: #0f3b2d;
+    box-shadow: 0 8px 24px rgba(20, 10, 5, 0.35);
+    font: 500 0.85rem/1.2 system-ui, sans-serif;
+    color: #f6ecd6;
+  }
+  .search-card[hidden] { display: none; }
+  .search-row { display: flex; gap: 6px; }
+  .search-row input {
+    flex: 1;
+    min-width: 0;
+    font: 500 0.9rem system-ui, sans-serif;
+    color: #f6ecd6;
+    background: rgba(246, 236, 214, 0.12);
+    border: 1.5px solid rgba(246, 236, 214, 0.4);
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+  .search-row input:focus { outline: none; border-color: #e2ab2f; }
+  .search-row button {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1.5px solid rgba(246, 236, 214, 0.4);
+    border-radius: 10px;
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+  .search-row button:hover:not(:disabled) { border-color: #e2ab2f; color: #e2ab2f; }
+  .search-row button:disabled { opacity: 0.5; cursor: default; }
+  .search-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .search-grid button {
+    padding: 0;
+    border: 1.5px solid rgba(246, 236, 214, 0.35);
+    border-radius: 8px;
+    overflow: hidden;
+    cursor: grab;
+    background: transparent;
+  }
+  .search-grid button:hover { border-color: #e2ab2f; }
+  .search-grid img { display: block; width: 100%; height: 88px; object-fit: cover; }
+  .search-empty,
+  .search-note { font-size: 0.72rem; opacity: 0.65; }
+  .search-empty[hidden] { display: none; }
   .swatches { display: flex; gap: 7px; }
   .swatches .swatch {
     width: 26px;
@@ -333,6 +422,142 @@ export function initUi(cb: UiCallbacks): Ui {
   textSizeLabel.append(textSizeText, textSizeInput);
   textPanel.append(textInput, textColours, textSizeLabel);
 
+  // --- search card: the serverless "search google" ---
+  const searchBtn = document.createElement('button');
+  searchBtn.type = 'button';
+  searchBtn.textContent = '🔍 Search';
+  searchBtn.setAttribute('aria-pressed', 'false');
+
+  const searchCard = document.createElement('div');
+  searchCard.className = 'search-card';
+  searchCard.hidden = true;
+  const searchForm = document.createElement('form');
+  searchForm.className = 'search-row';
+  const searchInput = document.createElement('input');
+  searchInput.type = 'search';
+  searchInput.placeholder = 'Search images…';
+  const searchGo = document.createElement('button');
+  searchGo.type = 'submit';
+  searchGo.textContent = 'Search';
+  searchForm.append(searchInput, searchGo);
+  const searchGrid = document.createElement('div');
+  searchGrid.className = 'search-grid';
+  const searchEmpty = document.createElement('div');
+  searchEmpty.className = 'search-empty';
+  searchEmpty.hidden = true;
+  searchEmpty.textContent = 'Nothing found — try another word.';
+  const searchNote = document.createElement('div');
+  searchNote.className = 'search-note';
+  searchNote.textContent = 'Wikimedia Commons & Openverse; every image under its own licence.';
+  searchCard.append(searchForm, searchGrid, searchEmpty, searchNote);
+
+  searchBtn.addEventListener('click', () => {
+    searchCard.hidden = !searchCard.hidden;
+    searchBtn.setAttribute('aria-pressed', searchCard.hidden ? 'false' : 'true');
+    if (!searchCard.hidden) searchInput.focus();
+  });
+
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.hidden = true;
+  let toastTimer = 0;
+  const showToast = (msg: string): void => {
+    toast.textContent = msg;
+    toast.hidden = false;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      toast.hidden = true;
+    }, 2600);
+  };
+
+  const ghost = document.createElement('img');
+  ghost.className = 'drag-ghost';
+  ghost.hidden = true;
+  ghost.alt = '';
+
+  const addResult = async (
+    r: SearchResult,
+    at: { clientX: number; clientY: number } | null,
+  ): Promise<void> => {
+    const url = await fetchAsBlobUrl(r.thumb);
+    if (url === null) {
+      showToast('That image refuses to be knitted (no CORS).');
+      return;
+    }
+    cb.onAddImage(url, at);
+  };
+
+  const makeResultButton = (r: SearchResult): HTMLButtonElement => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.title = `${r.title} — ${r.source === 'wikimedia' ? 'Wikimedia Commons' : 'Openverse'}`;
+    const img = document.createElement('img');
+    img.src = r.thumb;
+    img.loading = 'lazy';
+    img.alt = r.title;
+    img.draggable = false;
+    b.appendChild(img);
+    let startX = 0;
+    let startY = 0;
+    let dragging = false;
+    b.addEventListener('pointerdown', (e) => {
+      startX = e.clientX;
+      startY = e.clientY;
+      dragging = false;
+      try {
+        b.setPointerCapture(e.pointerId);
+      } catch {
+        // Inactive pointer.
+      }
+    });
+    b.addEventListener('pointermove', (e) => {
+      if (!dragging && Math.hypot(e.clientX - startX, e.clientY - startY) > 6) dragging = true;
+      if (dragging) {
+        if (ghost.getAttribute('src') !== r.thumb) ghost.src = r.thumb;
+        ghost.hidden = false;
+        ghost.style.left = `${e.clientX - 48}px`;
+        ghost.style.top = `${e.clientY - 48}px`;
+      }
+    });
+    b.addEventListener('pointerup', (e) => {
+      ghost.hidden = true;
+      if (!dragging) {
+        void addResult(r, null);
+        return;
+      }
+      const rect = searchCard.getBoundingClientRect();
+      const overCard =
+        e.clientX >= rect.left &&
+        e.clientX <= rect.right &&
+        e.clientY >= rect.top &&
+        e.clientY <= rect.bottom;
+      if (!overCard) void addResult(r, { clientX: e.clientX, clientY: e.clientY });
+    });
+    b.addEventListener('pointercancel', () => {
+      ghost.hidden = true;
+    });
+    return b;
+  };
+
+  searchForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = searchInput.value.trim();
+    if (q === '') return;
+    searchGo.disabled = true;
+    searchEmpty.hidden = true;
+    searchGrid.replaceChildren();
+    void searchImages(q)
+      .then((results) => {
+        searchGo.disabled = false;
+        for (const r of results) searchGrid.appendChild(makeResultButton(r));
+        searchEmpty.hidden = results.length > 0;
+      })
+      .catch(() => {
+        searchGo.disabled = false;
+        searchEmpty.hidden = false;
+      });
+  });
+
   yarnBtn.addEventListener('click', () => {
     panel.hidden = !panel.hidden;
     yarnBtn.setAttribute('aria-pressed', panel.hidden ? 'false' : 'true');
@@ -348,7 +573,7 @@ export function initUi(cb: UiCallbacks): Ui {
   hint.className = 'ugly-hint';
   hint.textContent = 'drag a photo onto the sweater · Ctrl+V pastes';
 
-  toolbar.append(addBtn, swatchWrap, cropBtn, knitBtn, textBtn, yarnBtn, removeBtn, hint);
+  toolbar.append(addBtn, swatchWrap, cropBtn, knitBtn, textBtn, yarnBtn, searchBtn, removeBtn, hint);
 
   const veil = document.createElement('div');
   veil.className = 'dropveil';
@@ -361,7 +586,7 @@ export function initUi(cb: UiCallbacks): Ui {
   const dock = document.createElement('div');
   dock.className = 'dock';
   dock.append(toolbar);
-  document.body.append(dock, veil, fileInput, panel, textPanel);
+  document.body.append(dock, veil, fileInput, panel, textPanel, searchCard, toast, ghost);
 
   addBtn.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {

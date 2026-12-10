@@ -547,6 +547,32 @@ const ui: Ui = initUi({
       requestRender();
     }
   },
+  onAddImage: (url, at) => {
+    void loadImage(url)
+      .then((img) => {
+        const n = cascade++ % 6;
+        const spot =
+          at === null
+            ? { x: SWEATER_W / 2 + (n - 2.5) * 40, y: 470 + (n - 2.5) * 30 }
+            : toSweater(at.clientX, at.clientY);
+        const layer: ImageLayer = {
+          id: nextId++,
+          kind: 'image',
+          img,
+          x: clamp(spot.x, 60, SWEATER_W - 60),
+          y: clamp(spot.y, 100, SWEATER_H - 40),
+          scale: 1,
+          rot: 0,
+          crop: { ...FULL_CROP },
+        };
+        state.layers.push(layer);
+        select(layer.id);
+        requestRender();
+      })
+      .catch(() => {
+        // The blob did not decode; nothing to add.
+      });
+  },
 });
 
 resize();
