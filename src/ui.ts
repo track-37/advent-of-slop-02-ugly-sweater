@@ -29,6 +29,7 @@ export interface Ui {
   setKnitMode(on: boolean): void;
   setPalette(index: number): void;
   setTextEditor(info: { text: string; size: number; colour: string } | null): void;
+  showToast(msg: string): void;
 }
 
 const SWATCHES = ['#b8232f', '#2a6b45', '#e6d8b8', '#d99a2b', '#2e7f74', '#7a4a7e'];
@@ -287,6 +288,25 @@ const css = `
   }
   .ugly-hint { opacity: 0.65; font-size: 0.78rem; }
   @media (max-width: 760px) { .ugly-hint { display: none; } }
+  .ugly-toolbar .lbl { margin-left: 6px; }
+  @media (max-width: 720px) {
+    /* Phones: icons only, so the toolbar stays two short rows at most. */
+    .ugly-toolbar .lbl { display: none; }
+    .ugly-toolbar { gap: 6px; padding: 8px 10px; }
+    .ugly-toolbar button { padding: 8px 9px; }
+    .swatches { gap: 5px; }
+    .swatches .swatch { width: 22px; height: 22px; }
+    .yarn-panel,
+    .text-panel {
+      left: 12px;
+      right: 12px;
+      width: auto;
+      max-width: none;
+      max-height: 46dvh;
+      overflow-y: auto;
+    }
+    .search-card { left: 12px; right: 12px; width: auto; }
+  }
   .dropveil {
     position: fixed;
     inset: 0;
@@ -315,9 +335,21 @@ export function initUi(cb: UiCallbacks): Ui {
   const toolbar = document.createElement('div');
   toolbar.className = 'ugly-toolbar';
 
-  const addBtn = document.createElement('button');
-  addBtn.type = 'button';
-  addBtn.textContent = '📷 Add photo';
+  // Icon + label, so narrow screens can drop the labels and keep one row.
+  const tool = (icon: string, label: string): HTMLButtonElement => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', label);
+    const ic = document.createElement('span');
+    ic.textContent = icon;
+    const lbl = document.createElement('span');
+    lbl.className = 'lbl';
+    lbl.textContent = label;
+    btn.append(ic, lbl);
+    return btn;
+  };
+
+  const addBtn = tool('📷', 'Add photo');
 
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
@@ -327,6 +359,9 @@ export function initUi(cb: UiCallbacks): Ui {
 
   const swatchWrap = document.createElement('div');
   swatchWrap.className = 'swatches';
+  const swatchCaption = document.createElement('div');
+  swatchCaption.className = 'yarn-title';
+  swatchCaption.textContent = 'Base yarn';
   const swatchButtons: HTMLButtonElement[] = [];
   SWATCHES.forEach((colour, index) => {
     const b = document.createElement('button');
@@ -345,27 +380,18 @@ export function initUi(cb: UiCallbacks): Ui {
     swatchButtons.push(b);
   });
 
-  const cropBtn = document.createElement('button');
-  cropBtn.type = 'button';
-  cropBtn.textContent = '✂ Crop';
-  cropBtn.disabled = true;
+  const cropBtn = tool('✂', 'Crop');
   cropBtn.setAttribute('aria-pressed', 'false');
   cropBtn.addEventListener('click', () => cb.onCropToggle());
 
-  const knitBtn = document.createElement('button');
-  knitBtn.type = 'button';
-  knitBtn.textContent = '🧶 Knit it';
+  const knitBtn = tool('🧶', 'Knit it');
   knitBtn.setAttribute('aria-pressed', 'false');
   knitBtn.addEventListener('click', () => cb.onKnitToggle());
 
-  const textBtn = document.createElement('button');
-  textBtn.type = 'button';
-  textBtn.textContent = 'Aa Text';
+  const textBtn = tool('Aa', 'Text');
   textBtn.addEventListener('click', () => cb.onAddText());
 
-  const yarnBtn = document.createElement('button');
-  yarnBtn.type = 'button';
-  yarnBtn.textContent = '🎨 Yarn';
+  const yarnBtn = tool('🎨', 'Yarn');
   yarnBtn.setAttribute('aria-pressed', 'false');
 
   const panel = document.createElement('div');
@@ -375,6 +401,7 @@ export function initUi(cb: UiCallbacks): Ui {
   panelTitle.className = 'yarn-title';
   panelTitle.textContent = 'Yarn palettes';
   panel.appendChild(panelTitle);
+  panel.append(swatchCaption, swatchWrap);
   const presetButtons: HTMLButtonElement[] = [];
   PALETTES.forEach((palette, index) => {
     const b = document.createElement('button');
@@ -452,9 +479,7 @@ export function initUi(cb: UiCallbacks): Ui {
   textPanel.append(textInput, textColours, textSizeLabel);
 
   // --- search card: the serverless "search google" ---
-  const searchBtn = document.createElement('button');
-  searchBtn.type = 'button';
-  searchBtn.textContent = '🔍 Search';
+  const searchBtn = tool('🔍', 'Search');
   searchBtn.setAttribute('aria-pressed', 'false');
 
   const searchCard = document.createElement('div');
@@ -611,20 +636,17 @@ export function initUi(cb: UiCallbacks): Ui {
       });
   });
 
-  const saveBtn = document.createElement('button');
-  saveBtn.type = 'button';
-  saveBtn.textContent = '💾 Save';
+  const saveBtn = tool('💾', 'Save');
   saveBtn.disabled = true;
   saveBtn.addEventListener('click', () => cb.onExport());
 
   yarnBtn.addEventListener('click', () => {
     panel.hidden = !panel.hidden;
     yarnBtn.setAttribute('aria-pressed', panel.hidden ? 'false' : 'true');
+    placeFloating();
   });
 
-  const removeBtn = document.createElement('button');
-  removeBtn.type = 'button';
-  removeBtn.textContent = '🗑 Remove';
+  const removeBtn = tool('🗑', 'Remove');
   removeBtn.disabled = true;
   removeBtn.addEventListener('click', () => cb.onRemove());
 
@@ -634,7 +656,6 @@ export function initUi(cb: UiCallbacks): Ui {
 
   toolbar.append(
     addBtn,
-    swatchWrap,
     cropBtn,
     knitBtn,
     textBtn,
@@ -657,6 +678,23 @@ export function initUi(cb: UiCallbacks): Ui {
   dock.className = 'dock';
   dock.append(toolbar);
   document.body.append(dock, veil, fileInput, panel, textPanel, searchCard, toast, ghost);
+
+  // On a phone the floating cards sit just above the dock instead of the top
+  // corners, so they stack with the toolbar instead of covering the sweater.
+  const placeFloating = (): void => {
+    const narrow = window.innerWidth <= 720;
+    for (const p of [panel, textPanel]) {
+      if (p.hidden) continue;
+      if (narrow) {
+        p.style.top = 'auto';
+        p.style.bottom = `${dock.offsetHeight + 12}px`;
+      } else {
+        p.style.top = '';
+        p.style.bottom = 'auto';
+      }
+    }
+  };
+  window.addEventListener('resize', placeFloating);
 
   addBtn.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {
@@ -712,7 +750,6 @@ export function initUi(cb: UiCallbacks): Ui {
   return {
     setHasSelection(has: boolean) {
       removeBtn.disabled = !has;
-      cropBtn.disabled = !has;
     },
     setCanSave(has: boolean) {
       saveBtn.disabled = !has;
@@ -728,7 +765,9 @@ export function initUi(cb: UiCallbacks): Ui {
     },
     setKnitMode(on: boolean) {
       knitBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      knitBtn.textContent = on ? '🧶 Knitted' : '🧶 Knit it';
+      knitBtn.setAttribute('aria-label', on ? 'Knitted' : 'Knit it');
+      const lbl = knitBtn.querySelector('.lbl');
+      if (lbl !== null) lbl.textContent = on ? 'Knitted' : 'Knit it';
     },
     setPalette(index: number) {
       presetButtons.forEach((b, i) => {
@@ -738,14 +777,19 @@ export function initUi(cb: UiCallbacks): Ui {
     setTextEditor(info: { text: string; size: number; colour: string } | null) {
       if (info === null) {
         textPanel.hidden = true;
+        placeFloating();
         return;
       }
       textPanel.hidden = false;
+      placeFloating();
       if (textInput.value !== info.text) textInput.value = info.text;
       if (textSizeInput.value !== String(info.size)) textSizeInput.value = String(info.size);
       colourButtons.forEach((b, i) => {
         b.setAttribute('aria-pressed', TEXT_COLOURS[i] === info.colour ? 'true' : 'false');
       });
+    },
+    showToast(msg: string) {
+      showToast(msg);
     },
   };
 }

@@ -17,7 +17,8 @@ Play it: <https://track-37.github.io/advent-of-slop-02-ugly-sweater/>
   answer. Results are click-to-add (the card then closes, × closes it too) or
   dragged onto the sweater with a ghost following the pointer. Every image is
   fetched as a blob first: a host that refuses cross-origin gets a toast, not
-  a crash, because a tainted canvas cannot be knitted.
+  a crash, because a tainted canvas cannot be knitted. Crop works over the
+  knit as well — you trim what you will wear.
 - **The selected photo** moves by dragging; gold corner handles (or the mouse
   wheel) scale it; the knob above the top edge rotates it with a 15° snap;
   ✂ Crop swaps the furniture for a dashed frame whose four handles trim the
@@ -25,13 +26,14 @@ Play it: <https://track-37.github.io/advent-of-slop-02-ugly-sweater/>
 - **Aa Text** adds a line of words and opens a card with the words themselves,
   six yarn colours and a size slider. Text drags, scales and rotates like a
   photo, and goes through the knit renderer like everything else.
-- **🎨 Yarn** opens the palettes — Christmas classic, Neon ugly, Pastel nap,
-  Granny square — and a stitches slider from chunky to 240 stitches across.
+- **🎨 Yarn** opens the yarn card: the six base-yarn swatches (the ribbed
+  collar, cuffs and hem follow them), the palettes — Christmas classic, Neon
+  ugly, Pastel nap, Granny square — and a stitches slider from chunky to 240
+  stitches across. On a phone the toolbar collapses to icons and the card
+  stacks above it instead of floating over the sweater.
 - **🧶 Knit it** swaps the smooth design for the knitted one.
 - **💾 Save** exports the sweater as a 2000×1800 PNG, knitted with a finer
   grid while the knitted view is showing.
-- The six round swatches recolour the sweater's base yarn; the ribbed collar,
-  cuffs and hem follow it.
 
 ## How the knitting is done
 

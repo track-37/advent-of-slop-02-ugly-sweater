@@ -144,14 +144,17 @@ function render(): void {
     ctx.restore();
   }
 
-  const sel = knitMode ? undefined : findLayer(state.selected ?? -1);
+  const sel = findLayer(state.selected ?? -1);
   if (sel !== undefined) {
     if (cropMode && sel.kind === 'image') {
+      // Cropping works over the knit too: you trim what you will wear.
       drawCropFrame(ctx, sel);
       drawCropHandles(ctx, sel);
-    } else {
+    } else if (!knitMode) {
       drawSelection(ctx, sel);
       drawTransformHandles(ctx, sel);
+    } else {
+      drawSelection(ctx, sel);
     }
   }
   if (state.layers.length === 0) drawHint();
@@ -375,7 +378,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const sel = findLayer(state.selected ?? -1);
   const hr = 18 / fit.scale;
 
-  if (sel !== undefined && !knitMode) {
+  if (sel !== undefined) {
     if (cropMode && sel.kind === 'image') {
       const mids = cropEdgeMids(sel);
       for (let i = 0; i < mids.length; i++) {
@@ -396,7 +399,7 @@ canvas.addEventListener('pointerdown', (e) => {
           return;
         }
       }
-    } else {
+    } else if (!knitMode) {
       const corners = layerCorners(sel);
       for (const [cx, cy] of corners) {
         if (dist(p.x, p.y, cx, cy) <= hr * 1.15) {
@@ -461,7 +464,7 @@ canvas.addEventListener('pointermove', (e) => {
       const hr = 18 / fit.scale;
       if (cropMode && sel.kind === 'image') {
         if (cropEdgeMids(sel).some((m) => dist(p.x, p.y, m[0], m[1]) <= hr)) cursor = 'crosshair';
-      } else {
+      } else if (!knitMode) {
         const corners = layerCorners(sel);
         const knob = rotateKnob(sel, 40 / fit.scale);
         if (corners.some(([x, y]) => dist(p.x, p.y, x, y) <= hr * 1.15)) cursor = 'nwse-resize';
@@ -557,7 +560,10 @@ const ui: Ui = initUi({
     requestRender();
   },
   onCropToggle: () => {
-    if (state.selected === null) return;
+    if (state.selected === null) {
+      ui.showToast('Pick a photo or some words first.');
+      return;
+    }
     setCropMode(!cropMode);
   },
   onKnitToggle: () => {
