@@ -12,6 +12,10 @@ export interface UiCallbacks {
   onKnitToggle(): void;
   onPalette(index: number): void;
   onStitch(cols: number): void;
+  onAddText(): void;
+  onTextInput(value: string): void;
+  onTextColor(hex: string): void;
+  onTextSize(size: number): void;
 }
 
 export interface Ui {
@@ -20,6 +24,7 @@ export interface Ui {
   setCropMode(on: boolean): void;
   setKnitMode(on: boolean): void;
   setPalette(index: number): void;
+  setTextEditor(info: { text: string; size: number; colour: string } | null): void;
 }
 
 const SWATCHES = ['#b8232f', '#2a6b45', '#e6d8b8', '#d99a2b', '#2e7f74', '#7a4a7e'];
@@ -74,10 +79,14 @@ const css = `
     max-width: calc(100vw - 24px);
   }
   .yarn-panel {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 31;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    max-width: 100%;
+    max-width: min(320px, calc(100vw - 24px));
     padding: 12px 14px;
     border-radius: 16px;
     background: #0f3b2d;
@@ -104,8 +113,48 @@ const css = `
   .yarn-preset[aria-pressed="true"] { border-color: #e2ab2f; color: #e2ab2f; }
   .yarn-preset .dots { display: flex; gap: 4px; flex: none; }
   .yarn-preset .dots i { display: block; width: 12px; height: 12px; border-radius: 50%; }
-  .stitch { display: flex; align-items: center; gap: 8px; padding: 6px 2px 0; }
-  .stitch input { accent-color: #e2ab2f; flex: 1; }
+  .stitch,
+  .slider { display: flex; align-items: center; gap: 8px; padding: 6px 2px 0; }
+  .stitch input, .slider input { accent-color: #e2ab2f; flex: 1; }
+  .text-panel {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 31;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: min(320px, calc(100vw - 24px));
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: #0f3b2d;
+    box-shadow: 0 8px 24px rgba(20, 10, 5, 0.35);
+    font: 500 0.85rem/1.2 system-ui, sans-serif;
+    color: #f6ecd6;
+  }
+  .text-panel[hidden] { display: none; }
+  .text-input {
+    font: 600 0.95rem system-ui, sans-serif;
+    color: #f6ecd6;
+    background: rgba(246, 236, 214, 0.12);
+    border: 1.5px solid rgba(246, 236, 214, 0.4);
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+  .text-input:focus { outline: none; border-color: #e2ab2f; }
+  .text-colours { display: flex; gap: 7px; }
+  .text-colours button {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid rgba(246, 236, 214, 0.5);
+    cursor: pointer;
+  }
+  .text-colours button[aria-pressed="true"] {
+    border-color: #e2ab2f;
+    box-shadow: 0 0 0 2px #0f3b2d, 0 0 0 4px #e2ab2f;
+  }
   .swatches { display: flex; gap: 7px; }
   .swatches .swatch {
     width: 26px;
@@ -191,6 +240,11 @@ export function initUi(cb: UiCallbacks): Ui {
   knitBtn.setAttribute('aria-pressed', 'false');
   knitBtn.addEventListener('click', () => cb.onKnitToggle());
 
+  const textBtn = document.createElement('button');
+  textBtn.type = 'button';
+  textBtn.textContent = 'Aa Text';
+  textBtn.addEventListener('click', () => cb.onAddText());
+
   const yarnBtn = document.createElement('button');
   yarnBtn.type = 'button';
   yarnBtn.textContent = '🎨 Yarn';
@@ -242,6 +296,43 @@ export function initUi(cb: UiCallbacks): Ui {
   stitchLabel.append(stitchText, stitchInput);
   panel.appendChild(stitchLabel);
 
+  const textPanel = document.createElement('div');
+  textPanel.className = 'text-panel';
+  textPanel.hidden = true;
+  const textInput = document.createElement('input');
+  textInput.className = 'text-input';
+  textInput.type = 'text';
+  textInput.maxLength = 40;
+  textInput.placeholder = 'Write the ugly truth…';
+  textInput.addEventListener('input', () => cb.onTextInput(textInput.value));
+  const textColours = document.createElement('div');
+  textColours.className = 'text-colours';
+  const TEXT_COLOURS = ['#f6ecd6', '#e2ab2f', '#b8232f', '#1e6b3a', '#ffffff', '#1b262c'];
+  const colourButtons: HTMLButtonElement[] = [];
+  TEXT_COLOURS.forEach((colour) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.background = colour;
+    b.setAttribute('aria-label', `Text colour ${colour}`);
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => cb.onTextColor(colour));
+    textColours.appendChild(b);
+    colourButtons.push(b);
+  });
+  const textSizeLabel = document.createElement('label');
+  textSizeLabel.className = 'slider';
+  const textSizeText = document.createElement('span');
+  textSizeText.textContent = 'size';
+  const textSizeInput = document.createElement('input');
+  textSizeInput.type = 'range';
+  textSizeInput.min = '24';
+  textSizeInput.max = '140';
+  textSizeInput.step = '2';
+  textSizeInput.value = '64';
+  textSizeInput.addEventListener('input', () => cb.onTextSize(Number(textSizeInput.value)));
+  textSizeLabel.append(textSizeText, textSizeInput);
+  textPanel.append(textInput, textColours, textSizeLabel);
+
   yarnBtn.addEventListener('click', () => {
     panel.hidden = !panel.hidden;
     yarnBtn.setAttribute('aria-pressed', panel.hidden ? 'false' : 'true');
@@ -257,7 +348,7 @@ export function initUi(cb: UiCallbacks): Ui {
   hint.className = 'ugly-hint';
   hint.textContent = 'drag a photo onto the sweater · Ctrl+V pastes';
 
-  toolbar.append(addBtn, swatchWrap, cropBtn, knitBtn, yarnBtn, removeBtn, hint);
+  toolbar.append(addBtn, swatchWrap, cropBtn, knitBtn, textBtn, yarnBtn, removeBtn, hint);
 
   const veil = document.createElement('div');
   veil.className = 'dropveil';
@@ -269,8 +360,8 @@ export function initUi(cb: UiCallbacks): Ui {
 
   const dock = document.createElement('div');
   dock.className = 'dock';
-  dock.append(panel, toolbar);
-  document.body.append(dock, veil, fileInput);
+  dock.append(toolbar);
+  document.body.append(dock, veil, fileInput, panel, textPanel);
 
   addBtn.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {
@@ -344,6 +435,18 @@ export function initUi(cb: UiCallbacks): Ui {
     setPalette(index: number) {
       presetButtons.forEach((b, i) => {
         b.setAttribute('aria-pressed', i === index ? 'true' : 'false');
+      });
+    },
+    setTextEditor(info: { text: string; size: number; colour: string } | null) {
+      if (info === null) {
+        textPanel.hidden = true;
+        return;
+      }
+      textPanel.hidden = false;
+      if (textInput.value !== info.text) textInput.value = info.text;
+      if (textSizeInput.value !== String(info.size)) textSizeInput.value = String(info.size);
+      colourButtons.forEach((b, i) => {
+        b.setAttribute('aria-pressed', TEXT_COLOURS[i] === info.colour ? 'true' : 'false');
       });
     },
   };

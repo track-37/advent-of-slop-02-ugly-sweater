@@ -4,6 +4,8 @@
 import { fitSweater, sweaterOutline, drawSweater, SWEATER_W, SWEATER_H, type Fit } from './sweater';
 import {
   type ImageLayer,
+  type TextLayer,
+  type Layer,
   type Crop,
   FULL_CROP,
   loadImage,
@@ -33,7 +35,7 @@ const ctx: CanvasRenderingContext2D = maybeCtx; // alias: TS v7 does not carry n
 const OUTLINE = sweaterOutline();
 
 const state = {
-  layers: [] as ImageLayer[],
+  layers: [] as Layer[],
   selected: null as number | null,
   base: '#b8232f',
 };
@@ -51,7 +53,7 @@ let cols = 64;
 
 type Drag =
   | { kind: 'move'; id: number; dx: number; dy: number }
-  | { kind: 'scale'; id: number; startScale: number; startDist: number }
+  | { kind: 'scale'; id: number; startScale: number; startSize: number; startDist: number }
   | { kind: 'rotate'; id: number; startRot: number; startAngle: number }
   | {
       kind: 'crop';
@@ -144,7 +146,7 @@ function render(): void {
 
   const sel = knitMode ? undefined : findLayer(state.selected ?? -1);
   if (sel !== undefined) {
-    if (cropMode) {
+    if (cropMode && sel.kind === 'image') {
       drawCropFrame(ctx, sel);
       drawCropHandles(ctx, sel);
     } else {
@@ -160,7 +162,7 @@ function handleR(): number {
   return 8 / fit.scale;
 }
 
-function drawTransformHandles(c: CanvasRenderingContext2D, l: ImageLayer): void {
+function drawTransformHandles(c: CanvasRenderingContext2D, l: Layer): void {
   const r = handleR();
   const corners = layerCorners(l);
   // Rotate knob above the top edge, with a stalk.
@@ -233,21 +235,48 @@ function drawHint(): void {
 
 // --- layers ----------------------------------------------------------------
 
-function findLayer(id: number): ImageLayer | undefined {
+function findLayer(id: number): Layer | undefined {
   return state.layers.find((l) => l.id === id);
 }
 
 function select(id: number | null): void {
   if (id !== state.selected) {
     state.selected = id;
-    if (id === null) setCropMode(false);
+    const l = findLayer(id ?? -1);
+    if (id === null || l?.kind === 'text') setCropMode(false);
   }
   ui.setHasSelection(id !== null);
+  syncTextEditor();
+}
+
+function syncTextEditor(): void {
+  const l = findLayer(state.selected ?? -1);
+  ui.setTextEditor(
+    l !== undefined && l.kind === 'text'
+      ? { text: l.text, size: l.size, colour: l.colour }
+      : null,
+  );
 }
 
 function setCropMode(on: boolean): void {
   cropMode = on;
   ui.setCropMode(on);
+  requestRender();
+}
+
+function addText(): void {
+  const layer: TextLayer = {
+    id: nextId++,
+    kind: 'text',
+    x: SWEATER_W / 2,
+    y: 640,
+    rot: 0,
+    text: 'Merry & ugly',
+    size: 64,
+    colour: '#f6ecd6',
+  };
+  state.layers.push(layer);
+  select(layer.id);
   requestRender();
 }
 
@@ -264,6 +293,7 @@ async function addFiles(files: File[], at: { clientX: number; clientY: number } 
           : toSweater(at.clientX, at.clientY);
       const layer: ImageLayer = {
         id: nextId++,
+        kind: 'image',
         img,
         x: clamp(spot.x, 60, SWEATER_W - 60),
         y: clamp(spot.y, 100, SWEATER_H - 40),
@@ -284,7 +314,7 @@ function removeSelected(): void {
   const i = state.layers.findIndex((l) => l.id === state.selected);
   if (i < 0) return;
   const [gone] = state.layers.splice(i, 1);
-  if (gone !== undefined) URL.revokeObjectURL(gone.img.src);
+  if (gone !== undefined && gone.kind === 'image') URL.revokeObjectURL(gone.img.src);
   select(null);
   requestRender();
 }
@@ -297,7 +327,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const hr = 18 / fit.scale;
 
   if (sel !== undefined && !knitMode) {
-    if (cropMode) {
+    if (cropMode && sel.kind === 'image') {
       const mids = cropEdgeMids(sel);
       for (let i = 0; i < mids.length; i++) {
         const m = mids[i]!;
@@ -324,7 +354,8 @@ canvas.addEventListener('pointerdown', (e) => {
           drag = {
             kind: 'scale',
             id: sel.id,
-            startScale: sel.scale,
+            startScale: sel.kind === 'image' ? sel.scale : 1,
+            startSize: sel.kind === 'text' ? sel.size : 1,
             startDist: Math.max(dist(p.x, p.y, sel.x, sel.y), 1),
           };
           beginCapture(e);
@@ -379,7 +410,7 @@ canvas.addEventListener('pointermove', (e) => {
     let cursor = 'default';
     if (sel !== undefined) {
       const hr = 18 / fit.scale;
-      if (cropMode) {
+      if (cropMode && sel.kind === 'image') {
         if (cropEdgeMids(sel).some((m) => dist(p.x, p.y, m[0], m[1]) <= hr)) cursor = 'crosshair';
       } else {
         const corners = layerCorners(sel);
@@ -403,7 +434,8 @@ canvas.addEventListener('pointermove', (e) => {
       break;
     case 'scale': {
       const dd = Math.max(dist(p.x, p.y, l.x, l.y), 1);
-      l.scale = clamp((d.startScale * dd) / d.startDist, 0.15, 6);
+      if (l.kind === 'text') l.size = clamp((d.startSize * dd) / d.startDist, 16, 220);
+      else l.scale = clamp((d.startScale * dd) / d.startDist, 0.15, 6);
       break;
     }
     case 'rotate': {
@@ -417,6 +449,7 @@ canvas.addEventListener('pointermove', (e) => {
       break;
     }
     case 'crop': {
+      if (l.kind !== 'image') break;
       const local = localFromSweater(l, p.x, p.y);
       const u = d.start.x0 + ((local.x + d.startW / 2) / d.startW) * (d.start.x1 - d.start.x0);
       const v = d.start.y0 + ((local.y + d.startH / 2) / d.startH) * (d.start.y1 - d.start.y0);
@@ -447,7 +480,8 @@ canvas.addEventListener(
     const p = toSweater(e.clientX, e.clientY);
     if (!hitLayer(l, p.x, p.y)) return;
     e.preventDefault();
-    l.scale = clamp(l.scale * Math.exp(-e.deltaY * 0.0012), 0.15, 6);
+    if (l.kind === 'text') l.size = clamp(l.size * Math.exp(-e.deltaY * 0.0012), 16, 220);
+    else l.scale = clamp(l.scale * Math.exp(-e.deltaY * 0.0012), 0.15, 6);
     requestRender();
   },
   { passive: false },
@@ -491,6 +525,28 @@ const ui: Ui = initUi({
     cols = n;
     requestRender();
   },
+  onAddText: () => addText(),
+  onTextInput: (value) => {
+    const l = findLayer(state.selected ?? -1);
+    if (l !== undefined && l.kind === 'text') {
+      l.text = value;
+      requestRender();
+    }
+  },
+  onTextColor: (hex) => {
+    const l = findLayer(state.selected ?? -1);
+    if (l !== undefined && l.kind === 'text') {
+      l.colour = hex;
+      requestRender();
+    }
+  },
+  onTextSize: (size) => {
+    const l = findLayer(state.selected ?? -1);
+    if (l !== undefined && l.kind === 'text') {
+      l.size = size;
+      requestRender();
+    }
+  },
 });
 
 resize();
@@ -501,6 +557,7 @@ resize();
     const img = await loadImage(dataUrl);
     const layer: ImageLayer = {
       id: nextId++,
+      kind: 'image',
       img,
       x: x ?? SWEATER_W / 2,
       y: y ?? 470,
@@ -512,8 +569,15 @@ resize();
     select(layer.id);
     requestRender();
   },
-  layers: (): Array<{ id: number; x: number; y: number; scale: number; rot: number; crop: Crop }> =>
-    state.layers.map((l) => ({ id: l.id, x: l.x, y: l.y, scale: l.scale, rot: l.rot, crop: { ...l.crop } })),
+  layers: (): Array<{ id: number; kind: string; x: number; y: number; scale: number; rot: number }> =>
+    state.layers.map((l) => ({
+      id: l.id,
+      kind: l.kind,
+      x: l.x,
+      y: l.y,
+      scale: l.kind === 'text' ? l.size : l.scale,
+      rot: l.rot,
+    })),
   selected: (): number | null => state.selected,
   base: (): string => state.base,
   cropMode: (): boolean => cropMode,
@@ -532,7 +596,7 @@ resize();
     return {
       corners: layerCorners(l) as Array<[number, number]>,
       knob: rotateKnob(l, 40 / fit.scale) as [number, number],
-      cropMids: cropEdgeMids(l) as Array<[number, number]>,
+      cropMids: (l.kind === 'image' ? cropEdgeMids(l) : []) as Array<[number, number]>,
     };
   },
 };
