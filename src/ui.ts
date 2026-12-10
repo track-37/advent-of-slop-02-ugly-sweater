@@ -51,7 +51,7 @@ const css = `
     justify-content: center;
     flex-wrap: wrap;
     gap: 10px;
-    max-width: 100%;
+    max-width: calc(100vw - 24px);
     padding: 10px 14px;
     border-radius: 16px;
     background: #0f3b2d;
@@ -72,17 +72,20 @@ const css = `
   .ugly-toolbar button:disabled { opacity: 0.4; cursor: default; }
   .ugly-toolbar button[aria-pressed="true"] { border-color: #e2ab2f; color: #e2ab2f; }
   .dock {
+    /* Full-width and pointer-transparent: a shrink-to-fit fixed box at
+       left:50% would cap the toolbar at half the viewport, even on desktop. */
     position: fixed;
-    left: 50%;
+    left: 0;
+    right: 0;
     bottom: max(12px, env(safe-area-inset-bottom));
-    transform: translateX(-50%);
     z-index: 30;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 8px;
-    max-width: calc(100vw - 24px);
+    pointer-events: none;
   }
+  .dock > * { pointer-events: auto; }
   .yarn-panel {
     position: fixed;
     top: 12px;
