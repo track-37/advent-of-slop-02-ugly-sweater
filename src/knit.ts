@@ -29,20 +29,25 @@ export const PALETTES: Palette[] = [
   },
 ];
 
-/** Device pixels per stitch in the knitted bitmap. */
-const SPRITE = 24;
+/** Device pixels per stitch in the knitted bitmap. Big grids use the coarse
+ *  sprite: at 240 columns every stitch is a few screen pixels anyway, and the
+ *  bitmap would otherwise eat a hundred megabytes. */
+const SPRITE_FINE = 24;
+const SPRITE_COARSE = 12;
+const COARSE_ABOVE_COLS = 140;
 
 const spriteCache = new Map<string, HTMLCanvasElement>();
 
-function sprite(hex: string): HTMLCanvasElement {
-  const cached = spriteCache.get(hex);
+function sprite(hex: string, size: number): HTMLCanvasElement {
+  const key = `${hex}:${size}`;
+  const cached = spriteCache.get(key);
   if (cached !== undefined) return cached;
   const c = document.createElement('canvas');
-  c.width = SPRITE;
-  c.height = SPRITE;
+  c.width = size;
+  c.height = size;
   const g = c.getContext('2d');
   if (g === null) throw new Error('no 2d context');
-  const S = SPRITE;
+  const S = size;
   // The groove between columns of knitting.
   g.fillStyle = shade(hex, -0.32);
   g.fillRect(0, 0, S, S);
@@ -63,7 +68,7 @@ function sprite(hex: string): HTMLCanvasElement {
   g.lineTo(S * 0.5, S * 0.62);
   g.lineTo(S * 0.76, S * 0.1);
   g.stroke();
-  spriteCache.set(hex, c);
+  spriteCache.set(key, c);
   return c;
 }
 
@@ -140,12 +145,12 @@ function ensure(w: number, h: number, which: 'grid' | 'knit'): CanvasRenderingCo
 }
 
 /** Deterministic little wobble per stitch. */
-function jitter(col: number, row: number): { jx: number; jy: number; rot: number } {
+function jitter(col: number, row: number, sp: number): { jx: number; jy: number; rot: number } {
   const h = (col * 73856093) ^ (row * 19349663) ^ ((col + row) * 83492791);
   const a = ((h >>> 3) & 255) / 255 - 0.5;
   const b = ((h >>> 11) & 255) / 255 - 0.5;
   const c = ((h >>> 19) & 255) / 255 - 0.5;
-  return { jx: a * SPRITE * 0.08, jy: b * SPRITE * 0.08, rot: c * 0.06 };
+  return { jx: a * sp * 0.08, jy: b * sp * 0.08, rot: c * 0.06 };
 }
 
 /**
@@ -171,24 +176,34 @@ export function drawKnit(
   const data = grid.getImageData(0, 0, cols, rows).data;
 
   // 2. Squeeze into yarn, 3. repaint as stitches.
+  const sp = cols > COARSE_ABOVE_COLS ? SPRITE_COARSE : SPRITE_FINE;
   const yarn = parsePalette(palette.colors);
-  const knit = ensure(cols * SPRITE, rows * SPRITE, 'knit');
-  knit.clearRect(0, 0, cols * SPRITE, rows * SPRITE);
+  const knit = ensure(cols * sp, rows * sp, 'knit');
+  knit.clearRect(0, 0, cols * sp, rows * sp);
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       const i = (row * cols + col) * 4;
       const a = data[i + 3]!;
       if (a < 100) continue; // off the sweater: leave the hole
       const yarnRgb = nearest({ r: data[i]!, g: data[i + 1]!, b: data[i + 2]! }, yarn);
-      const sp = sprite(rgbToHex(yarnRgb));
-      const { jx, jy, rot } = jitter(col, row);
-      knit.save();
-      knit.translate(col * SPRITE + SPRITE / 2 + jx, row * SPRITE + SPRITE / 2 + jy);
-      knit.rotate(rot);
-      knit.drawImage(sp, -SPRITE / 2, -SPRITE / 2, SPRITE, SPRITE);
-      knit.restore();
+      const img = sprite(rgbToHex(yarnRgb), sp);
+      const { jx, jy, rot } = jitter(col, row, sp);
+      // One matrix per stitch instead of save/translate/rotate/restore:
+      // at 240 columns that is the difference between a breath and a stutter.
+      const cos = Math.cos(rot);
+      const sin = Math.sin(rot);
+      knit.setTransform(
+        cos,
+        sin,
+        -sin,
+        cos,
+        col * sp + sp / 2 + jx,
+        row * sp + sp / 2 + jy,
+      );
+      knit.drawImage(img, -sp / 2, -sp / 2, sp, sp);
     }
   }
+  knit.setTransform(1, 0, 0, 1, 0, 0);
 
   ctx.drawImage(knitCanvas!, 0, 0, SWEATER_W, SWEATER_H);
 }

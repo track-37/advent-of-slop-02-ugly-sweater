@@ -13,10 +13,11 @@ Play it: <https://track-37.github.io/advent-of-slop-02-ugly-sweater/>
   `Ctrl+V`, or with 🔍 Search.
 - **Search** queries Wikimedia Commons and Openverse — the two open image
   sources that speak CORS to a browser — in parallel; a dead source costs
-  nothing but its share of the grid. Results are click-to-add or dragged onto
-  the sweater with a ghost following the pointer. Every image is fetched as a
-  blob first: a host that refuses cross-origin gets a toast, not a crash,
-  because a tainted canvas cannot be knitted.
+  nothing but its share of the grid, and a sliding bar says so while they
+  answer. Results are click-to-add (the card then closes, × closes it too) or
+  dragged onto the sweater with a ghost following the pointer. Every image is
+  fetched as a blob first: a host that refuses cross-origin gets a toast, not
+  a crash, because a tainted canvas cannot be knitted.
 - **The selected photo** moves by dragging; gold corner handles (or the mouse
   wheel) scale it; the knob above the top edge rotates it with a 15° snap;
   ✂ Crop swaps the furniture for a dashed frame whose four handles trim the
@@ -25,7 +26,7 @@ Play it: <https://track-37.github.io/advent-of-slop-02-ugly-sweater/>
   six yarn colours and a size slider. Text drags, scales and rotates like a
   photo, and goes through the knit renderer like everything else.
 - **🎨 Yarn** opens the palettes — Christmas classic, Neon ugly, Pastel nap,
-  Granny square — and a stitches slider from chunky to fine.
+  Granny square — and a stitches slider from chunky to 240 stitches across.
 - **🧶 Knit it** swaps the smooth design for the knitted one.
 - **💾 Save** exports the sweater as a 2000×1800 PNG, knitted with a finer
   grid while the knitted view is showing.

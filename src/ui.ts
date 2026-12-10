@@ -226,6 +226,33 @@ const css = `
   }
   .search-row button:hover:not(:disabled) { border-color: #e2ab2f; color: #e2ab2f; }
   .search-row button:disabled { opacity: 0.5; cursor: default; }
+  .search-row .search-close {
+    flex: none;
+    width: 34px;
+    padding: 8px 0;
+    border-radius: 50%;
+    font-weight: 700;
+    font-size: 1rem;
+    line-height: 1;
+  }
+  .search-bar {
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(246, 236, 214, 0.22);
+    overflow: hidden;
+  }
+  .search-bar[hidden] { display: none; }
+  .search-bar-fill {
+    width: 45%;
+    height: 100%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #e2ab2f, #f6ecd6);
+    animation: search-slide 1.2s linear infinite;
+  }
+  @keyframes search-slide {
+    0% { margin-left: -40%; }
+    100% { margin-left: 100%; }
+  }
   .search-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -380,7 +407,7 @@ export function initUi(cb: UiCallbacks): Ui {
   const stitchInput = document.createElement('input');
   stitchInput.type = 'range';
   stitchInput.min = '40';
-  stitchInput.max = '120';
+  stitchInput.max = '240';
   stitchInput.step = '4';
   stitchInput.value = '64';
   stitchInput.addEventListener('input', () => cb.onStitch(Number(stitchInput.value)));
@@ -441,7 +468,18 @@ export function initUi(cb: UiCallbacks): Ui {
   const searchGo = document.createElement('button');
   searchGo.type = 'submit';
   searchGo.textContent = 'Search';
-  searchForm.append(searchInput, searchGo);
+  const searchClose = document.createElement('button');
+  searchClose.type = 'button';
+  searchClose.className = 'search-close';
+  searchClose.textContent = '×';
+  searchClose.setAttribute('aria-label', 'Close search');
+  searchForm.append(searchInput, searchGo, searchClose);
+  const searchBar = document.createElement('div');
+  searchBar.className = 'search-bar';
+  searchBar.hidden = true;
+  const searchBarFill = document.createElement('div');
+  searchBarFill.className = 'search-bar-fill';
+  searchBar.appendChild(searchBarFill);
   const searchGrid = document.createElement('div');
   searchGrid.className = 'search-grid';
   const searchEmpty = document.createElement('div');
@@ -451,7 +489,13 @@ export function initUi(cb: UiCallbacks): Ui {
   const searchNote = document.createElement('div');
   searchNote.className = 'search-note';
   searchNote.textContent = 'Wikimedia Commons & Openverse; every image under its own licence.';
-  searchCard.append(searchForm, searchGrid, searchEmpty, searchNote);
+  searchCard.append(searchForm, searchBar, searchGrid, searchEmpty, searchNote);
+
+  const closeSearch = (): void => {
+    searchCard.hidden = true;
+    searchBtn.setAttribute('aria-pressed', 'false');
+  };
+  searchClose.addEventListener('click', closeSearch);
 
   searchBtn.addEventListener('click', () => {
     searchCard.hidden = !searchCard.hidden;
@@ -480,6 +524,7 @@ export function initUi(cb: UiCallbacks): Ui {
   const addResult = async (
     r: SearchResult,
     at: { clientX: number; clientY: number } | null,
+    closeOnSuccess = false,
   ): Promise<void> => {
     const url = await fetchAsBlobUrl(r.thumb);
     if (url === null) {
@@ -487,6 +532,7 @@ export function initUi(cb: UiCallbacks): Ui {
       return;
     }
     cb.onAddImage(url, at);
+    if (closeOnSuccess) closeSearch();
   };
 
   const makeResultButton = (r: SearchResult): HTMLButtonElement => {
@@ -524,7 +570,9 @@ export function initUi(cb: UiCallbacks): Ui {
     b.addEventListener('pointerup', (e) => {
       ghost.hidden = true;
       if (!dragging) {
-        void addResult(r, null);
+        // A plain click: the photo goes on the sweater and the card gets out
+        // of the way.
+        void addResult(r, null, true);
         return;
       }
       const rect = searchCard.getBoundingClientRect();
@@ -546,16 +594,19 @@ export function initUi(cb: UiCallbacks): Ui {
     const q = searchInput.value.trim();
     if (q === '') return;
     searchGo.disabled = true;
+    searchBar.hidden = false;
     searchEmpty.hidden = true;
     searchGrid.replaceChildren();
     void searchImages(q)
       .then((results) => {
         searchGo.disabled = false;
+        searchBar.hidden = true;
         for (const r of results) searchGrid.appendChild(makeResultButton(r));
         searchEmpty.hidden = results.length > 0;
       })
       .catch(() => {
         searchGo.disabled = false;
+        searchBar.hidden = true;
         searchEmpty.hidden = false;
       });
   });
