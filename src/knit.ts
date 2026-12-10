@@ -29,12 +29,17 @@ export const PALETTES: Palette[] = [
   },
 ];
 
-/** Device pixels per stitch in the knitted bitmap. Big grids use the coarse
- *  sprite: at 240 columns every stitch is a few screen pixels anyway, and the
- *  bitmap would otherwise eat a hundred megabytes. */
+/** Device pixels per stitch in the knitted bitmap. A phone refuses canvases
+ *  past roughly 16 megapixels and 4096 px across, so the sprite shrinks to
+ *  keep the bitmap inside those limits however fine the slider goes. */
 const SPRITE_FINE = 24;
-const SPRITE_COARSE = 12;
-const COARSE_ABOVE_COLS = 140;
+const SPRITE_MIN = 4;
+
+function spriteFor(cols: number, rows: number): number {
+  const byWidth = 4096 / cols;
+  const byPixels = Math.sqrt(12_000_000 / (cols * rows));
+  return Math.max(SPRITE_MIN, Math.min(SPRITE_FINE, Math.floor(Math.min(byWidth, byPixels))));
+}
 
 const spriteCache = new Map<string, HTMLCanvasElement>();
 
@@ -176,7 +181,7 @@ export function drawKnit(
   const data = grid.getImageData(0, 0, cols, rows).data;
 
   // 2. Squeeze into yarn, 3. repaint as stitches.
-  const sp = cols > COARSE_ABOVE_COLS ? SPRITE_COARSE : SPRITE_FINE;
+  const sp = spriteFor(cols, rows);
   const yarn = parsePalette(palette.colors);
   const knit = ensure(cols * sp, rows * sp, 'knit');
   knit.clearRect(0, 0, cols * sp, rows * sp);

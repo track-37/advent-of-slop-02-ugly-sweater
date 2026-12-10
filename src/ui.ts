@@ -35,7 +35,7 @@ export interface Ui {
 const SWATCHES = ['#b8232f', '#2a6b45', '#e6d8b8', '#d99a2b', '#2e7f74', '#7a4a7e'];
 
 const css = `
-  body { margin: 0; overflow: hidden; background: #f7efe1; }
+  body { margin: 0; overflow: hidden; background: #071c14; }
   #stage {
     position: fixed;
     inset: 0;
@@ -439,7 +439,7 @@ export function initUi(cb: UiCallbacks): Ui {
   stitchInput.min = '40';
   stitchInput.max = '240';
   stitchInput.step = '4';
-  stitchInput.value = '64';
+  stitchInput.value = '144';
   stitchInput.addEventListener('input', () => cb.onStitch(Number(stitchInput.value)));
   stitchLabel.append(stitchText, stitchInput);
   panel.appendChild(stitchLabel);

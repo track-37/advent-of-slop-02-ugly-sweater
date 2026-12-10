@@ -49,7 +49,9 @@ let cascade = 0;
 let cropMode = false;
 let knitMode = false;
 let paletteIndex = 0;
-let cols = 64;
+// 60% of the slider's reach: fine enough to read a face, coarse enough to
+// look knitted on the first frame.
+let cols = 144;
 
 type Drag =
   | { kind: 'move'; id: number; dx: number; dy: number }
@@ -65,6 +67,31 @@ type Drag =
       startH: number;
     };
 let drag: Drag | null = null;
+
+/** The festive workbench: evergreen, bokeh lights, faint knit rows. The same
+ *  paint under the page and under the saved PNG. */
+function paintBackdrop(c: CanvasRenderingContext2D, w: number, h: number): void {
+  const bg = c.createRadialGradient(w * 0.65, h * 0.3, 0, w * 0.65, h * 0.3, Math.max(w, h) * 0.9);
+  bg.addColorStop(0, '#16452f');
+  bg.addColorStop(0.48, '#0e2e21');
+  bg.addColorStop(1, '#071c14');
+  c.fillStyle = bg;
+  c.fillRect(0, 0, w, h);
+  const bokeh = (fx: number, fy: number, fr: number, colour: string): void => {
+    const r = Math.min(w, h) * fr;
+    const g2 = c.createRadialGradient(w * fx, h * fy, 0, w * fx, h * fy, r);
+    g2.addColorStop(0, colour);
+    g2.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    c.fillStyle = g2;
+    c.fillRect(0, 0, w, h);
+  };
+  bokeh(0.12, 0.16, 0.14, 'rgba(226, 171, 47, 0.20)');
+  bokeh(0.88, 0.1, 0.11, 'rgba(184, 35, 47, 0.24)');
+  bokeh(0.76, 0.86, 0.09, 'rgba(226, 171, 47, 0.16)');
+  bokeh(0.18, 0.88, 0.12, 'rgba(184, 35, 47, 0.18)');
+  c.fillStyle = 'rgba(246, 236, 214, 0.035)';
+  for (let y = 0; y < h; y += 14) c.fillRect(0, y, w, 2);
+}
 
 // --- sizing ---------------------------------------------------------------
 
@@ -109,13 +136,7 @@ function requestRender(): void {
 
 function render(): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  // Warm paper background.
-  const bg = ctx.createLinearGradient(0, 0, 0, ch);
-  bg.addColorStop(0, '#f7efe1');
-  bg.addColorStop(1, '#e7d9bf');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, cw, ch);
+  paintBackdrop(ctx, cw, ch);
 
   ctx.translate(fit.ox, fit.oy);
   ctx.scale(fit.scale, fit.scale);
@@ -335,13 +356,7 @@ function renderExport(transparent: boolean): HTMLCanvasElement | null {
   if (g0 === null) return null;
   const g: CanvasRenderingContext2D = g0;
   g.setTransform(scale, 0, 0, scale, 0, 0);
-  if (!transparent) {
-    const bg = g.createLinearGradient(0, 0, 0, SWEATER_H);
-    bg.addColorStop(0, '#f7efe1');
-    bg.addColorStop(1, '#e7d9bf');
-    g.fillStyle = bg;
-    g.fillRect(0, 0, SWEATER_W, SWEATER_H);
-  }
+  if (!transparent) paintBackdrop(g, SWEATER_W, SWEATER_H);
 
   const compose = (c: CanvasRenderingContext2D): void => {
     drawSweater(c, state.base, OUTLINE);

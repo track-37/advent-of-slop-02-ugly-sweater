@@ -182,7 +182,7 @@ export function drawSweater(
   ctx.save();
   if (shadow) {
     // Drop shadow, then the body in the base yarn colour.
-    ctx.shadowColor = 'rgba(60, 30, 10, 0.30)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
     ctx.shadowBlur = 26;
     ctx.shadowOffsetY = 14;
   }

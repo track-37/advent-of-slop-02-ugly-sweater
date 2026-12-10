@@ -29,8 +29,8 @@ Play it: <https://track-37.github.io/advent-of-slop-02-ugly-sweater/>
 - **🎨 Yarn** opens the yarn card: the six base-yarn swatches (the ribbed
   collar, cuffs and hem follow them), the palettes — Christmas classic, Neon
   ugly, Pastel nap, Granny square — and a stitches slider from chunky to 240
-  stitches across. On a phone the toolbar collapses to icons and the card
-  stacks above it instead of floating over the sweater.
+  stitches across, opening at 144. On a phone the toolbar collapses to icons
+  and the card stacks above it instead of floating over the sweater.
 - **🧶 Knit it** swaps the smooth design for the knitted one.
 - **💾 Save** exports the sweater as a 2000×1800 PNG, knitted with a finer
   grid while the knitted view is showing.
@@ -39,12 +39,15 @@ Play it: <https://track-37.github.io/advent-of-slop-02-ugly-sweater/>
 
 The sweater is one procedural path — body, sleeves, ribbed bands, and the neck
 opening cut as a hole — in a fixed 1000×900 sweater space that contain-fits any
-window. Photos and text are clipped to that silhouette, so nothing drips off
-the garment. To knit: the design is drawn one pixel per stitch into a scratch
-bitmap, every pixel is squeezed to the nearest yarn in the active palette by
-redmean distance, and the grid is repainted as little V-stitches with a
-deterministic hand-knit wobble per column and row. The same pipeline renders
-the export at twice the resolution.
+window, over an evergreen workbench with bokeh lights and faint knit rows (the
+same backdrop the saved PNG gets). Photos and text are clipped to that
+silhouette, so nothing drips off the garment. To knit: the design is drawn
+one pixel per stitch into a scratch bitmap, every pixel is squeezed to the
+nearest yarn in the active palette by redmean distance, and the grid is
+repainted as little V-stitches with a deterministic hand-knit wobble per
+column and row. The sprite bitmap shrinks itself when the slider goes fine, so
+even 240 stitches stay inside a phone's canvas limits. The same pipeline
+renders the export.
 
 ## Sources
 
