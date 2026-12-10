@@ -4,10 +4,18 @@
 import { fitSweater, sweaterOutline, drawSweater, SWEATER_W, SWEATER_H, type Fit } from './sweater';
 import {
   type ImageLayer,
+  type Crop,
+  FULL_CROP,
   loadImage,
   drawLayer,
   hitLayer,
   drawSelection,
+  drawCropFrame,
+  layerCorners,
+  cropEdgeMids,
+  rotateKnob,
+  localFromSweater,
+  layerSize,
 } from './layers';
 import { initUi, type Ui } from './ui';
 
@@ -34,8 +42,23 @@ let dpr = 1;
 let cw = 1;
 let ch = 1;
 let rafPending = false;
-let drag: { id: number; dx: number; dy: number } | null = null;
 let cascade = 0;
+let cropMode = false;
+
+type Drag =
+  | { kind: 'move'; id: number; dx: number; dy: number }
+  | { kind: 'scale'; id: number; startScale: number; startDist: number }
+  | { kind: 'rotate'; id: number; startRot: number; startAngle: number }
+  | {
+      kind: 'crop';
+      id: number;
+      edge: number;
+      start: Crop;
+      startLocal: { x: number; y: number };
+      startW: number;
+      startH: number;
+    };
+let drag: Drag | null = null;
 
 // --- sizing ---------------------------------------------------------------
 
@@ -61,6 +84,10 @@ function toSweater(clientX: number, clientY: number): { x: number; y: number } {
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
+}
+
+function dist(ax: number, ay: number, bx: number, by: number): number {
+  return Math.hypot(ax - bx, ay - by);
 }
 
 // --- rendering -------------------------------------------------------------
@@ -95,9 +122,72 @@ function render(): void {
   for (const l of state.layers) drawLayer(ctx, l);
   ctx.restore();
 
-  const sel = state.layers.find((l) => l.id === state.selected);
-  if (sel !== undefined) drawSelection(ctx, sel);
+  const sel = findLayer(state.selected ?? -1);
+  if (sel !== undefined) {
+    if (cropMode) {
+      drawCropFrame(ctx, sel);
+      drawCropHandles(ctx, sel);
+    } else {
+      drawSelection(ctx, sel);
+      drawTransformHandles(ctx, sel);
+    }
+  }
   if (state.layers.length === 0) drawHint();
+}
+
+/** Handle sizes in sweater units, so they stay a constant size on screen. */
+function handleR(): number {
+  return 8 / fit.scale;
+}
+
+function drawTransformHandles(c: CanvasRenderingContext2D, l: ImageLayer): void {
+  const r = handleR();
+  const corners = layerCorners(l);
+  // Rotate knob above the top edge, with a stalk.
+  const knob = rotateKnob(l, 40 / fit.scale);
+  const topMid: [number, number] = [
+    (corners[0]![0] + corners[1]![0]) / 2,
+    (corners[0]![1] + corners[1]![1]) / 2,
+  ];
+  c.save();
+  c.strokeStyle = '#e2ab2f';
+  c.lineWidth = 3 / fit.scale;
+  c.beginPath();
+  c.moveTo(topMid[0], topMid[1]);
+  c.lineTo(knob[0], knob[1]);
+  c.stroke();
+  c.fillStyle = '#e2ab2f';
+  c.beginPath();
+  c.arc(knob[0], knob[1], r * 1.15, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = '#0f3b2d';
+  c.lineWidth = 2 / fit.scale;
+  c.stroke();
+  // Corner handles for scaling.
+  c.fillStyle = '#e2ab2f';
+  c.strokeStyle = '#0f3b2d';
+  for (const [x, y] of corners) {
+    c.beginPath();
+    c.rect(x - r, y - r, r * 2, r * 2);
+    c.fill();
+    c.stroke();
+  }
+  c.restore();
+}
+
+function drawCropHandles(c: CanvasRenderingContext2D, l: ImageLayer): void {
+  const r = handleR();
+  c.save();
+  c.fillStyle = '#f6ecd6';
+  c.strokeStyle = '#0f3b2d';
+  c.lineWidth = 2 / fit.scale;
+  for (const [x, y] of cropEdgeMids(l)) {
+    c.beginPath();
+    c.rect(x - r, y - r, r * 2, r * 2);
+    c.fill();
+    c.stroke();
+  }
+  c.restore();
 }
 
 function drawHint(): void {
@@ -128,8 +218,17 @@ function findLayer(id: number): ImageLayer | undefined {
 }
 
 function select(id: number | null): void {
-  state.selected = id;
+  if (id !== state.selected) {
+    state.selected = id;
+    if (id === null) setCropMode(false);
+  }
   ui.setHasSelection(id !== null);
+}
+
+function setCropMode(on: boolean): void {
+  cropMode = on;
+  ui.setCropMode(on);
+  requestRender();
 }
 
 async function addFiles(files: File[], at: { clientX: number; clientY: number } | null): Promise<void> {
@@ -139,14 +238,18 @@ async function addFiles(files: File[], at: { clientX: number; clientY: number } 
     try {
       const img = await loadImage(url);
       const n = cascade++ % 6;
-      const spot = at === null ? toSweaterCenter() : toSweater(at.clientX, at.clientY);
+      const spot =
+        at === null
+          ? { x: SWEATER_W / 2 + (n - 2.5) * 40, y: 470 + (n - 2.5) * 30 }
+          : toSweater(at.clientX, at.clientY);
       const layer: ImageLayer = {
         id: nextId++,
         img,
-        x: at === null ? clamp(spot.x + (n - 2.5) * 40, 120, SWEATER_W - 120) : clamp(spot.x, 60, SWEATER_W - 60),
-        y: at === null ? clamp(spot.y + (n - 2.5) * 30, 160, SWEATER_H - 80) : clamp(spot.y, 100, SWEATER_H - 40),
+        x: clamp(spot.x, 60, SWEATER_W - 60),
+        y: clamp(spot.y, 100, SWEATER_H - 40),
         scale: 1,
         rot: 0,
+        crop: { ...FULL_CROP },
       };
       state.layers.push(layer);
       select(layer.id);
@@ -155,11 +258,6 @@ async function addFiles(files: File[], at: { clientX: number; clientY: number } 
     }
   }
   requestRender();
-}
-
-function toSweaterCenter(): { x: number; y: number } {
-  // Centre of the chest, roughly.
-  return { x: SWEATER_W / 2, y: 470 };
 }
 
 function removeSelected(): void {
@@ -175,43 +273,142 @@ function removeSelected(): void {
 
 canvas.addEventListener('pointerdown', (e) => {
   const p = toSweater(e.clientX, e.clientY);
+  const sel = findLayer(state.selected ?? -1);
+  const hr = 18 / fit.scale;
+
+  if (sel !== undefined) {
+    if (cropMode) {
+      const mids = cropEdgeMids(sel);
+      for (let i = 0; i < mids.length; i++) {
+        const m = mids[i]!;
+        if (dist(p.x, p.y, m[0], m[1]) <= hr) {
+          const size = layerSize(sel);
+          drag = {
+            kind: 'crop',
+            id: sel.id,
+            edge: i,
+            start: { ...sel.crop },
+            startLocal: localFromSweater(sel, p.x, p.y),
+            startW: size.w,
+            startH: size.h,
+          };
+          beginCapture(e);
+          requestRender();
+          return;
+        }
+      }
+    } else {
+      const corners = layerCorners(sel);
+      for (const [cx, cy] of corners) {
+        if (dist(p.x, p.y, cx, cy) <= hr * 1.15) {
+          drag = {
+            kind: 'scale',
+            id: sel.id,
+            startScale: sel.scale,
+            startDist: Math.max(dist(p.x, p.y, sel.x, sel.y), 1),
+          };
+          beginCapture(e);
+          requestRender();
+          return;
+        }
+      }
+      const knob = rotateKnob(sel, 40 / fit.scale);
+      if (dist(p.x, p.y, knob[0], knob[1]) <= hr) {
+        drag = {
+          kind: 'rotate',
+          id: sel.id,
+          startRot: sel.rot,
+          startAngle: Math.atan2(p.y - sel.y, p.x - sel.x),
+        };
+        beginCapture(e);
+        requestRender();
+        return;
+      }
+    }
+  }
+
   let hitId: number | null = null;
   for (let i = state.layers.length - 1; i >= 0; i--) {
     const l = state.layers[i];
     if (l !== undefined && hitLayer(l, p.x, p.y)) {
       hitId = l.id;
-      drag = { id: l.id, dx: l.x - p.x, dy: l.y - p.y };
+      drag = { kind: 'move', id: l.id, dx: l.x - p.x, dy: l.y - p.y };
       break;
     }
   }
   select(hitId);
-  if (drag !== null) {
-    try {
-      canvas.setPointerCapture(e.pointerId);
-    } catch {
-      // Inactive pointer: the gesture continues without capture.
-    }
-    canvas.style.cursor = 'grabbing';
-  }
+  if (drag !== null) beginCapture(e);
+  canvas.style.cursor = drag !== null ? 'grabbing' : 'default';
   requestRender();
 });
 
+function beginCapture(e: PointerEvent): void {
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    // Inactive pointer: the gesture continues without capture.
+  }
+}
+
 canvas.addEventListener('pointermove', (e) => {
   const d = drag;
-  if (d !== null) {
+  if (d === null) {
+    // Hover cursor.
     const p = toSweater(e.clientX, e.clientY);
-    const l = findLayer(d.id);
-    if (l !== undefined) {
-      l.x = clamp(p.x + d.dx, 60, SWEATER_W - 60);
-      l.y = clamp(p.y + d.dy, 100, SWEATER_H - 40);
+    const sel = findLayer(state.selected ?? -1);
+    let cursor = 'default';
+    if (sel !== undefined) {
+      const hr = 18 / fit.scale;
+      if (cropMode) {
+        if (cropEdgeMids(sel).some((m) => dist(p.x, p.y, m[0], m[1]) <= hr)) cursor = 'crosshair';
+      } else {
+        const corners = layerCorners(sel);
+        const knob = rotateKnob(sel, 40 / fit.scale);
+        if (corners.some(([x, y]) => dist(p.x, p.y, x, y) <= hr * 1.15)) cursor = 'nwse-resize';
+        else if (dist(p.x, p.y, knob[0], knob[1]) <= hr) cursor = 'grab';
+      }
     }
-    requestRender();
+    if (cursor === 'default' && state.layers.some((l) => hitLayer(l, p.x, p.y))) cursor = 'grab';
+    canvas.style.cursor = cursor;
     return;
   }
-  // Hover cursor.
+
+  const l = findLayer(d.id);
+  if (l === undefined) return;
   const p = toSweater(e.clientX, e.clientY);
-  const over = state.layers.some((l) => hitLayer(l, p.x, p.y));
-  canvas.style.cursor = over ? 'grab' : 'default';
+  switch (d.kind) {
+    case 'move':
+      l.x = clamp(p.x + d.dx, 60, SWEATER_W - 60);
+      l.y = clamp(p.y + d.dy, 100, SWEATER_H - 40);
+      break;
+    case 'scale': {
+      const dd = Math.max(dist(p.x, p.y, l.x, l.y), 1);
+      l.scale = clamp((d.startScale * dd) / d.startDist, 0.15, 6);
+      break;
+    }
+    case 'rotate': {
+      const a = Math.atan2(p.y - l.y, p.x - l.x);
+      let rot = d.startRot + (a - d.startAngle);
+      // Gentle snap every 15 degrees.
+      const step = Math.PI / 12;
+      const snapped = Math.round(rot / step) * step;
+      if (Math.abs(rot - snapped) < 0.035) rot = snapped;
+      l.rot = rot;
+      break;
+    }
+    case 'crop': {
+      const local = localFromSweater(l, p.x, p.y);
+      const u = d.start.x0 + ((local.x + d.startW / 2) / d.startW) * (d.start.x1 - d.start.x0);
+      const v = d.start.y0 + ((local.y + d.startH / 2) / d.startH) * (d.start.y1 - d.start.y0);
+      const MIN = 0.06;
+      if (d.edge === 0) l.crop.x0 = clamp(u, 0, l.crop.x1 - MIN);
+      if (d.edge === 1) l.crop.y0 = clamp(v, 0, l.crop.y1 - MIN);
+      if (d.edge === 2) l.crop.x1 = clamp(u, l.crop.x0 + MIN, 1);
+      if (d.edge === 3) l.crop.y1 = clamp(v, l.crop.y0 + MIN, 1);
+      break;
+    }
+  }
+  requestRender();
 });
 
 function endDrag(): void {
@@ -220,6 +417,21 @@ function endDrag(): void {
 }
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
+
+// Wheel over a selected photo scales it.
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    const l = findLayer(state.selected ?? -1);
+    if (l === undefined) return;
+    const p = toSweater(e.clientX, e.clientY);
+    if (!hitLayer(l, p.x, p.y)) return;
+    e.preventDefault();
+    l.scale = clamp(l.scale * Math.exp(-e.deltaY * 0.0012), 0.15, 6);
+    requestRender();
+  },
+  { passive: false },
+);
 
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Delete' && e.key !== 'Backspace') return;
@@ -241,6 +453,10 @@ const ui: Ui = initUi({
     ui.setBaseColor(hex);
     requestRender();
   },
+  onCropToggle: () => {
+    if (state.selected === null) return;
+    setCropMode(!cropMode);
+  },
 });
 
 resize();
@@ -256,18 +472,30 @@ resize();
       y: y ?? 470,
       scale: 1,
       rot: 0,
+      crop: { ...FULL_CROP },
     };
     state.layers.push(layer);
     select(layer.id);
     requestRender();
   },
-  layers: (): Array<{ id: number; x: number; y: number; scale: number }> =>
-    state.layers.map((l) => ({ id: l.id, x: l.x, y: l.y, scale: l.scale })),
+  layers: (): Array<{ id: number; x: number; y: number; scale: number; rot: number; crop: Crop }> =>
+    state.layers.map((l) => ({ id: l.id, x: l.x, y: l.y, scale: l.scale, rot: l.rot, crop: { ...l.crop } })),
   selected: (): number | null => state.selected,
   base: (): string => state.base,
+  cropMode: (): boolean => cropMode,
   /** Sweater space -> client pixels, for aiming synthetic pointers. */
   toClient: (x: number, y: number): { x: number; y: number } => {
     const r = canvas.getBoundingClientRect();
     return { x: r.left + fit.ox + x * fit.scale, y: r.top + fit.oy + y * fit.scale };
+  },
+  /** Handle positions in sweater space for the selected layer. */
+  handles: (): { corners: Array<[number, number]>; knob: [number, number]; cropMids: Array<[number, number]> } | null => {
+    const l = findLayer(state.selected ?? -1);
+    if (l === undefined) return null;
+    return {
+      corners: layerCorners(l) as Array<[number, number]>,
+      knob: rotateKnob(l, 40 / fit.scale) as [number, number],
+      cropMids: cropEdgeMids(l) as Array<[number, number]>,
+    };
   },
 };

@@ -6,11 +6,13 @@ export interface UiCallbacks {
   onFiles(files: File[], at: { clientX: number; clientY: number } | null): void;
   onRemove(): void;
   onBaseColor(hex: string): void;
+  onCropToggle(): void;
 }
 
 export interface Ui {
   setHasSelection(has: boolean): void;
   setBaseColor(hex: string): void;
+  setCropMode(on: boolean): void;
 }
 
 const SWATCHES = ['#b8232f', '#2a6b45', '#e6d8b8', '#d99a2b', '#2e7f74', '#7a4a7e'];
@@ -56,6 +58,7 @@ const css = `
   }
   .ugly-toolbar button:hover:not(:disabled) { border-color: #e2ab2f; color: #e2ab2f; }
   .ugly-toolbar button:disabled { opacity: 0.4; cursor: default; }
+  .ugly-toolbar button[aria-pressed="true"] { border-color: #e2ab2f; color: #e2ab2f; }
   .swatches { display: flex; gap: 7px; }
   .swatches .swatch {
     width: 26px;
@@ -128,6 +131,13 @@ export function initUi(cb: UiCallbacks): Ui {
     swatchButtons.push(b);
   });
 
+  const cropBtn = document.createElement('button');
+  cropBtn.type = 'button';
+  cropBtn.textContent = '✂ Crop';
+  cropBtn.disabled = true;
+  cropBtn.setAttribute('aria-pressed', 'false');
+  cropBtn.addEventListener('click', () => cb.onCropToggle());
+
   const removeBtn = document.createElement('button');
   removeBtn.type = 'button';
   removeBtn.textContent = '🗑 Remove';
@@ -138,7 +148,7 @@ export function initUi(cb: UiCallbacks): Ui {
   hint.className = 'ugly-hint';
   hint.textContent = 'drag a photo onto the sweater · Ctrl+V pastes';
 
-  toolbar.append(addBtn, swatchWrap, removeBtn, hint);
+  toolbar.append(addBtn, swatchWrap, cropBtn, removeBtn, hint);
 
   const veil = document.createElement('div');
   veil.className = 'dropveil';
@@ -204,12 +214,16 @@ export function initUi(cb: UiCallbacks): Ui {
   return {
     setHasSelection(has: boolean) {
       removeBtn.disabled = !has;
+      cropBtn.disabled = !has;
     },
     setBaseColor(hex: string) {
       const index = SWATCHES.indexOf(hex);
       swatchButtons.forEach((b, i) => {
         b.setAttribute('aria-pressed', i === index ? 'true' : 'false');
       });
+    },
+    setCropMode(on: boolean) {
+      cropBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
     },
   };
 }
