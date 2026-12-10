@@ -51,10 +51,19 @@ let knitMode = false;
 let paletteIndex = 0;
 // 60% of the slider's reach: fine enough to read a face, coarse enough to
 // look knitted on the first frame.
-let cols = 144;
+let cols = 216;
 
 type Drag =
-  | { kind: 'move'; id: number; dx: number; dy: number }
+  | {
+      kind: 'move';
+      id: number;
+      dx: number;
+      dy: number;
+      wasSelected: boolean;
+      startX: number;
+      startY: number;
+      moved: boolean;
+    }
   | { kind: 'scale'; id: number; startScale: number; startSize: number; startDist: number }
   | { kind: 'rotate'; id: number; startRot: number; startAngle: number }
   | {
@@ -450,7 +459,16 @@ canvas.addEventListener('pointerdown', (e) => {
     const l = state.layers[i];
     if (l !== undefined && hitLayer(l, p.x, p.y)) {
       hitId = l.id;
-      drag = { kind: 'move', id: l.id, dx: l.x - p.x, dy: l.y - p.y };
+      drag = {
+        kind: 'move',
+        id: l.id,
+        dx: l.x - p.x,
+        dy: l.y - p.y,
+        wasSelected: state.selected === l.id,
+        startX: p.x,
+        startY: p.y,
+        moved: false,
+      };
       break;
     }
   }
@@ -496,6 +514,7 @@ canvas.addEventListener('pointermove', (e) => {
   const p = toSweater(e.clientX, e.clientY);
   switch (d.kind) {
     case 'move':
+      if (!d.moved && dist(p.x, p.y, d.startX, d.startY) > 6) d.moved = true;
       l.x = clamp(p.x + d.dx, 60, SWEATER_W - 60);
       l.y = clamp(p.y + d.dy, 100, SWEATER_H - 40);
       break;
@@ -535,7 +554,13 @@ function endDrag(): void {
   drag = null;
   canvas.style.cursor = 'default';
 }
-canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointerup', () => {
+  // A tap that did not move, on the layer that was already selected, hides
+  // it again — and with it the text card.
+  const d = drag;
+  if (d !== null && d.kind === 'move' && !d.moved && d.wasSelected) select(null);
+  endDrag();
+});
 canvas.addEventListener('pointercancel', endDrag);
 
 // Wheel over a selected photo scales it.

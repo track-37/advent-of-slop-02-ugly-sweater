@@ -71,6 +71,29 @@ const css = `
   .ugly-toolbar button:hover:not(:disabled) { border-color: #e2ab2f; color: #e2ab2f; }
   .ugly-toolbar button:disabled { opacity: 0.4; cursor: default; }
   .ugly-toolbar button[aria-pressed="true"] { border-color: #e2ab2f; color: #e2ab2f; }
+  /* The big toggle: filled gold while the design shows, filled red while it
+     is knitted, so it never hides among the outlined buttons. */
+  .ugly-toolbar .knit-primary {
+    background: #e2ab2f;
+    border-color: #e2ab2f;
+    color: #0f3b2d;
+    font-weight: 700;
+  }
+  .ugly-toolbar .knit-primary:hover:not(:disabled) {
+    background: #f0c14b;
+    border-color: #f0c14b;
+    color: #0f3b2d;
+  }
+  .ugly-toolbar .knit-primary[aria-pressed="true"] {
+    background: #b8232f;
+    border-color: #b8232f;
+    color: #f6ecd6;
+  }
+  .ugly-toolbar .knit-primary[aria-pressed="true"]:hover:not(:disabled) {
+    background: #c93a45;
+    border-color: #c93a45;
+    color: #f6ecd6;
+  }
   .dock {
     /* Full-width and pointer-transparent: a shrink-to-fit fixed box at
        left:50% would cap the toolbar at half the viewport, even on desktop. */
@@ -388,6 +411,7 @@ export function initUi(cb: UiCallbacks): Ui {
   cropBtn.addEventListener('click', () => cb.onCropToggle());
 
   const knitBtn = tool('🧶', 'Knit it');
+  knitBtn.classList.add('knit-primary');
   knitBtn.setAttribute('aria-pressed', 'false');
   knitBtn.addEventListener('click', () => cb.onKnitToggle());
 
@@ -439,7 +463,7 @@ export function initUi(cb: UiCallbacks): Ui {
   stitchInput.min = '40';
   stitchInput.max = '240';
   stitchInput.step = '4';
-  stitchInput.value = '144';
+  stitchInput.value = '216';
   stitchInput.addEventListener('input', () => cb.onStitch(Number(stitchInput.value)));
   stitchLabel.append(stitchText, stitchInput);
   panel.appendChild(stitchLabel);
@@ -682,22 +706,49 @@ export function initUi(cb: UiCallbacks): Ui {
   dock.append(toolbar);
   document.body.append(dock, veil, fileInput, panel, textPanel, searchCard, toast, ghost);
 
-  // On a phone the floating cards sit just above the dock instead of the top
-  // corners, so they stack with the toolbar instead of covering the sweater.
+  // On a phone the floating cards stack above the dock; on a desktop they
+  // stack down the top-left corner. Either way one above the other, never on
+  // top of each other.
   const placeFloating = (): void => {
     const narrow = window.innerWidth <= 720;
-    for (const p of [panel, textPanel]) {
-      if (p.hidden) continue;
-      if (narrow) {
+    if (narrow) {
+      let bottom = dock.offsetHeight + 12;
+      for (const p of [panel, textPanel]) {
+        if (p.hidden) continue;
         p.style.top = 'auto';
-        p.style.bottom = `${dock.offsetHeight + 12}px`;
-      } else {
-        p.style.top = '';
+        p.style.bottom = `${bottom}px`;
+        bottom += p.offsetHeight + 8;
+      }
+    } else {
+      let top = 12;
+      for (const p of [panel, textPanel]) {
+        if (p.hidden) continue;
+        p.style.top = `${top}px`;
         p.style.bottom = 'auto';
+        top += p.offsetHeight + 8;
       }
     }
   };
   window.addEventListener('resize', placeFloating);
+
+  // Tapping the sweater itself closes the floating cards: outside means
+  // outside, even when a card is what covers it.
+  document.addEventListener('pointerdown', (e) => {
+    const t = e.target;
+    if (!(t instanceof HTMLElement) || t.id !== 'stage') return;
+    let changed = false;
+    if (!panel.hidden) {
+      panel.hidden = true;
+      yarnBtn.setAttribute('aria-pressed', 'false');
+      changed = true;
+    }
+    if (!searchCard.hidden) {
+      searchCard.hidden = true;
+      searchBtn.setAttribute('aria-pressed', 'false');
+      changed = true;
+    }
+    if (changed) placeFloating();
+  });
 
   addBtn.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {
