@@ -229,7 +229,7 @@ function drawHint(): void {
   ctx.fillText('onto the sweater', 500, 478);
   ctx.font = '400 25px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(246, 236, 214, 0.7)';
-  ctx.fillText('or paste one with Ctrl+V', 500, 536);
+  ctx.fillText('or paste / search for one', 500, 536);
   ctx.restore();
 }
 
@@ -246,6 +246,7 @@ function select(id: number | null): void {
     if (id === null || l?.kind === 'text') setCropMode(false);
   }
   ui.setHasSelection(id !== null);
+  ui.setCanSave(state.layers.length > 0);
   syncTextEditor();
 }
 
@@ -317,6 +318,46 @@ function removeSelected(): void {
   if (gone !== undefined && gone.kind === 'image') URL.revokeObjectURL(gone.img.src);
   select(null);
   requestRender();
+}
+
+// --- export ----------------------------------------------------------------
+
+/** Save the sweater as it shows: knitted or smooth, on the paper background. */
+function exportPng(): void {
+  if (state.layers.length === 0) return;
+  const scale = 2;
+  const out = document.createElement('canvas');
+  out.width = SWEATER_W * scale;
+  out.height = SWEATER_H * scale;
+  const g0 = out.getContext('2d');
+  if (g0 === null) return;
+  const g: CanvasRenderingContext2D = g0;
+  g.setTransform(scale, 0, 0, scale, 0, 0);
+  const bg = g.createLinearGradient(0, 0, 0, SWEATER_H);
+  bg.addColorStop(0, '#f7efe1');
+  bg.addColorStop(1, '#e7d9bf');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, SWEATER_W, SWEATER_H);
+
+  const compose = (c: CanvasRenderingContext2D): void => {
+    drawSweater(c, state.base, OUTLINE);
+    c.save();
+    c.clip(OUTLINE, 'evenodd');
+    for (const l of state.layers) drawLayer(c, l);
+    c.restore();
+  };
+  if (knitMode) drawKnit(g, compose, PALETTES[paletteIndex]!, Math.max(cols, 96));
+  else compose(g);
+
+  out.toBlob((blob) => {
+    if (blob === null) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'ugly-sweater.png';
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }, 'image/png');
 }
 
 // --- pointer ---------------------------------------------------------------
@@ -573,6 +614,7 @@ const ui: Ui = initUi({
         // The blob did not decode; nothing to add.
       });
   },
+  onExport: () => exportPng(),
 });
 
 resize();

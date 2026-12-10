@@ -18,10 +18,12 @@ export interface UiCallbacks {
   onTextColor(hex: string): void;
   onTextSize(size: number): void;
   onAddImage(url: string, at: { clientX: number; clientY: number } | null): void;
+  onExport(): void;
 }
 
 export interface Ui {
   setHasSelection(has: boolean): void;
+  setCanSave(has: boolean): void;
   setBaseColor(hex: string): void;
   setCropMode(on: boolean): void;
   setKnitMode(on: boolean): void;
@@ -558,6 +560,12 @@ export function initUi(cb: UiCallbacks): Ui {
       });
   });
 
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.textContent = '💾 Save';
+  saveBtn.disabled = true;
+  saveBtn.addEventListener('click', () => cb.onExport());
+
   yarnBtn.addEventListener('click', () => {
     panel.hidden = !panel.hidden;
     yarnBtn.setAttribute('aria-pressed', panel.hidden ? 'false' : 'true');
@@ -573,7 +581,18 @@ export function initUi(cb: UiCallbacks): Ui {
   hint.className = 'ugly-hint';
   hint.textContent = 'drag a photo onto the sweater · Ctrl+V pastes';
 
-  toolbar.append(addBtn, swatchWrap, cropBtn, knitBtn, textBtn, yarnBtn, searchBtn, removeBtn, hint);
+  toolbar.append(
+    addBtn,
+    swatchWrap,
+    cropBtn,
+    knitBtn,
+    textBtn,
+    yarnBtn,
+    searchBtn,
+    saveBtn,
+    removeBtn,
+    hint,
+  );
 
   const veil = document.createElement('div');
   veil.className = 'dropveil';
@@ -643,6 +662,9 @@ export function initUi(cb: UiCallbacks): Ui {
     setHasSelection(has: boolean) {
       removeBtn.disabled = !has;
       cropBtn.disabled = !has;
+    },
+    setCanSave(has: boolean) {
+      saveBtn.disabled = !has;
     },
     setBaseColor(hex: string) {
       const index = SWATCHES.indexOf(hex);
