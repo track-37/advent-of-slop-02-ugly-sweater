@@ -322,22 +322,23 @@ function removeSelected(): void {
 
 // --- export ----------------------------------------------------------------
 
-/** Save the sweater as it shows: knitted or smooth, on the paper background. */
-function exportPng(): void {
-  if (state.layers.length === 0) return;
+/** Render the sweater, knitted or smooth, at twice the sweater-space size. */
+function renderExport(transparent: boolean): HTMLCanvasElement | null {
   const scale = 2;
   const out = document.createElement('canvas');
   out.width = SWEATER_W * scale;
   out.height = SWEATER_H * scale;
   const g0 = out.getContext('2d');
-  if (g0 === null) return;
+  if (g0 === null) return null;
   const g: CanvasRenderingContext2D = g0;
   g.setTransform(scale, 0, 0, scale, 0, 0);
-  const bg = g.createLinearGradient(0, 0, 0, SWEATER_H);
-  bg.addColorStop(0, '#f7efe1');
-  bg.addColorStop(1, '#e7d9bf');
-  g.fillStyle = bg;
-  g.fillRect(0, 0, SWEATER_W, SWEATER_H);
+  if (!transparent) {
+    const bg = g.createLinearGradient(0, 0, 0, SWEATER_H);
+    bg.addColorStop(0, '#f7efe1');
+    bg.addColorStop(1, '#e7d9bf');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, SWEATER_W, SWEATER_H);
+  }
 
   const compose = (c: CanvasRenderingContext2D): void => {
     drawSweater(c, state.base, OUTLINE);
@@ -348,7 +349,14 @@ function exportPng(): void {
   };
   if (knitMode) drawKnit(g, compose, PALETTES[paletteIndex]!, Math.max(cols, 96));
   else compose(g);
+  return out;
+}
 
+/** Save the sweater as it shows: knitted or smooth, on the paper background. */
+function exportPng(): void {
+  if (state.layers.length === 0) return;
+  const out = renderExport(false);
+  if (out === null) return;
   out.toBlob((blob) => {
     if (blob === null) return;
     const url = URL.createObjectURL(blob);
@@ -656,6 +664,12 @@ resize();
   toClient: (x: number, y: number): { x: number; y: number } => {
     const r = canvas.getBoundingClientRect();
     return { x: r.left + fit.ox + x * fit.scale, y: r.top + fit.oy + y * fit.scale };
+  },
+  /** The sweater as a PNG data URL, with or without the paper background. */
+  exportDataUrl: (transparent: boolean): string | null => {
+    if (state.layers.length === 0) return null;
+    const out = renderExport(transparent);
+    return out === null ? null : out.toDataURL('image/png');
   },
   /** Handle positions in sweater space for the selected layer. */
   handles: (): { corners: Array<[number, number]>; knob: [number, number]; cropMids: Array<[number, number]> } | null => {

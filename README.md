@@ -1,32 +1,70 @@
-# My Advent of AI Slop entry
+# Ugly sweater — Advent of AI Slop, day 2
 
-A template for [Advent of AI Slop](https://advent-of-slop.quesma.com): one small web page a day, 1 to 24 December
-2026, built with any AI tool and published on your own GitHub Pages. One copy of this template per day.
+A generator that turns any photo into an embarrassingly ugly knitted sweater:
+drop in a photo — or search for one — place it, crop it, add a line of words,
+and the whole garment is pixelated into stitches and squeezed into yarn.
+Then save it and wear the result. Everything runs in the browser.
 
-1. **Use this template** (the green button above) to make your own copy. Owner: you. Visibility: public. Name: the
-   one shown behind the day's door, such as `advent-of-slop-01-living-fishtank`.
-2. Switch on publishing, as below.
-3. Tell your coding agent what you want to build, and give it the instructions shown next to the day's idea.
+Play it: <https://track-37.github.io/advent-of-slop-02-ugly-sweater/>
 
-## Publishing
+## Playing
 
-Every push to `main` publishes the page at `https://<you>.github.io/<repository>/`. GitHub needs it switched on
-once per repository:
+- **Add a photo** with 📷, by dragging a file anywhere onto the page, with
+  `Ctrl+V`, or with 🔍 Search.
+- **Search** queries Wikimedia Commons and Openverse — the two open image
+  sources that speak CORS to a browser — in parallel; a dead source costs
+  nothing but its share of the grid. Results are click-to-add or dragged onto
+  the sweater with a ghost following the pointer. Every image is fetched as a
+  blob first: a host that refuses cross-origin gets a toast, not a crash,
+  because a tainted canvas cannot be knitted.
+- **The selected photo** moves by dragging; gold corner handles (or the mouse
+  wheel) scale it; the knob above the top edge rotates it with a 15° snap;
+  ✂ Crop swaps the furniture for a dashed frame whose four handles trim the
+  source image.
+- **Aa Text** adds a line of words and opens a card with the words themselves,
+  six yarn colours and a size slider. Text drags, scales and rotates like a
+  photo, and goes through the knit renderer like everything else.
+- **🎨 Yarn** opens the palettes — Christmas classic, Neon ugly, Pastel nap,
+  Granny square — and a stitches slider from chunky to fine.
+- **🧶 Knit it** swaps the smooth design for the knitted one.
+- **💾 Save** exports the sweater as a 2000×1800 PNG, knitted with a finer
+  grid while the knitted view is showing.
+- The six round swatches recolour the sweater's base yarn; the ribbed collar,
+  cuffs and hem follow it.
 
-- **Settings > Pages > Source: GitHub Actions**
-- or, with the GitHub CLI: `gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow`
+## How the knitting is done
 
-If a "Publish" run failed before that, open it in the **Actions** tab and press **Re-run all jobs**.
+The sweater is one procedural path — body, sleeves, ribbed bands, and the neck
+opening cut as a hole — in a fixed 1000×900 sweater space that contain-fits any
+window. Photos and text are clipped to that silhouette, so nothing drips off
+the garment. To knit: the design is drawn one pixel per stitch into a scratch
+bitmap, every pixel is squeezed to the nearest yarn in the active palette by
+redmean distance, and the grid is repainted as little V-stitches with a
+deterministic hand-knit wobble per column and row. The same pipeline renders
+the export at twice the resolution.
 
-## More
+## Sources
 
-Step by step, from no GitHub account at all: [how to start](https://advent-of-slop.quesma.com/start/).
+- Image search: the [Wikimedia Commons API](https://commons.wikimedia.org/w/api.php)
+  and the [Openverse API](https://api.openverse.org/v1/images/). Searched images
+  stay under their own licences; the search card says so.
+- The reindeer on the sweater in `public/preview.png`:
+  [20070818-0001-strolling reindeer.jpg](https://commons.wikimedia.org/wiki/File:20070818-0001-strolling_reindeer.jpg)
+  on Wikimedia Commons, fetched at 330 px for the card.
+- Nothing else external: the sweater, the stitches, the palettes and the paper
+  are all drawn in code. `public/preview.png` is composed from an export of the
+  page itself on a festive background.
 
-It is Vite and TypeScript with pnpm, and a workflow that publishes every push to `main`. What you build is yours
-to choose. Details for you and your agent: [AGENTS.md](AGENTS.md).
+## How it was made
+
+- Agent: [OpenCode](https://opencode.ai), in one session.
+- Model: Qwen 4 (`qwen4-35b`), provider `strata`.
+- Tokens, as of the final push of this entry: 42,265 in, 75,000 out, 80,657
+  reasoning, 17,479,631 read from cache. (Counted from the session log; the
+  numbers kept moving while this page was being rewritten.)
 
 ```sh
 pnpm install
 pnpm dev      # http://localhost:5173/
-pnpm build
+pnpm build    # typecheck and build to dist/
 ```
