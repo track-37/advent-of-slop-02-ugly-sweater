@@ -1,18 +1,25 @@
 // The DOM furniture over the canvas: toolbar with the add-photo button, yarn
 // swatches and remove; a drop veil for drag & drop; paste from the clipboard.
 
+import { PALETTES } from './knit';
+
 export interface UiCallbacks {
   /** Add image files. `at` is the drop point in client coordinates, null = centre. */
   onFiles(files: File[], at: { clientX: number; clientY: number } | null): void;
   onRemove(): void;
   onBaseColor(hex: string): void;
   onCropToggle(): void;
+  onKnitToggle(): void;
+  onPalette(index: number): void;
+  onStitch(cols: number): void;
 }
 
 export interface Ui {
   setHasSelection(has: boolean): void;
   setBaseColor(hex: string): void;
   setCropMode(on: boolean): void;
+  setKnitMode(on: boolean): void;
+  setPalette(index: number): void;
 }
 
 const SWATCHES = ['#b8232f', '#2a6b45', '#e6d8b8', '#d99a2b', '#2e7f74', '#7a4a7e'];
@@ -29,17 +36,12 @@ const css = `
     touch-action: none;
   }
   .ugly-toolbar {
-    position: fixed;
-    left: 50%;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    transform: translateX(-50%);
-    z-index: 30;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-wrap: wrap;
     gap: 10px;
-    max-width: calc(100vw - 24px);
+    max-width: 100%;
     padding: 10px 14px;
     border-radius: 16px;
     background: #0f3b2d;
@@ -59,6 +61,51 @@ const css = `
   .ugly-toolbar button:hover:not(:disabled) { border-color: #e2ab2f; color: #e2ab2f; }
   .ugly-toolbar button:disabled { opacity: 0.4; cursor: default; }
   .ugly-toolbar button[aria-pressed="true"] { border-color: #e2ab2f; color: #e2ab2f; }
+  .dock {
+    position: fixed;
+    left: 50%;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100vw - 24px);
+  }
+  .yarn-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 100%;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: #0f3b2d;
+    box-shadow: 0 8px 24px rgba(20, 10, 5, 0.35);
+    font: 500 0.85rem/1.2 system-ui, sans-serif;
+    color: #f6ecd6;
+  }
+  .yarn-panel[hidden] { display: none; }
+  .yarn-title { font-weight: 700; color: #e2ab2f; }
+  .yarn-preset {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    background: transparent;
+    border: 1.5px solid rgba(246, 236, 214, 0.4);
+    border-radius: 10px;
+    padding: 7px 10px;
+    cursor: pointer;
+  }
+  .yarn-preset:hover { border-color: #e2ab2f; }
+  .yarn-preset[aria-pressed="true"] { border-color: #e2ab2f; color: #e2ab2f; }
+  .yarn-preset .dots { display: flex; gap: 4px; flex: none; }
+  .yarn-preset .dots i { display: block; width: 12px; height: 12px; border-radius: 50%; }
+  .stitch { display: flex; align-items: center; gap: 8px; padding: 6px 2px 0; }
+  .stitch input { accent-color: #e2ab2f; flex: 1; }
   .swatches { display: flex; gap: 7px; }
   .swatches .swatch {
     width: 26px;
@@ -138,6 +185,68 @@ export function initUi(cb: UiCallbacks): Ui {
   cropBtn.setAttribute('aria-pressed', 'false');
   cropBtn.addEventListener('click', () => cb.onCropToggle());
 
+  const knitBtn = document.createElement('button');
+  knitBtn.type = 'button';
+  knitBtn.textContent = '🧶 Knit it';
+  knitBtn.setAttribute('aria-pressed', 'false');
+  knitBtn.addEventListener('click', () => cb.onKnitToggle());
+
+  const yarnBtn = document.createElement('button');
+  yarnBtn.type = 'button';
+  yarnBtn.textContent = '🎨 Yarn';
+  yarnBtn.setAttribute('aria-pressed', 'false');
+
+  const panel = document.createElement('div');
+  panel.className = 'yarn-panel';
+  panel.hidden = true;
+  const panelTitle = document.createElement('div');
+  panelTitle.className = 'yarn-title';
+  panelTitle.textContent = 'Yarn palettes';
+  panel.appendChild(panelTitle);
+  const presetButtons: HTMLButtonElement[] = [];
+  PALETTES.forEach((palette, index) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'yarn-preset';
+    b.setAttribute('aria-pressed', index === 0 ? 'true' : 'false');
+    const dots = document.createElement('span');
+    dots.className = 'dots';
+    for (const colour of palette.colors) {
+      const dot = document.createElement('i');
+      dot.style.background = colour;
+      dots.appendChild(dot);
+    }
+    const label = document.createElement('span');
+    label.textContent = palette.name;
+    b.append(dots, label);
+    b.addEventListener('click', () => {
+      cb.onPalette(index);
+      presetButtons.forEach((other, i) => {
+        other.setAttribute('aria-pressed', i === index ? 'true' : 'false');
+      });
+    });
+    panel.appendChild(b);
+    presetButtons.push(b);
+  });
+  const stitchLabel = document.createElement('label');
+  stitchLabel.className = 'stitch';
+  const stitchText = document.createElement('span');
+  stitchText.textContent = 'stitches';
+  const stitchInput = document.createElement('input');
+  stitchInput.type = 'range';
+  stitchInput.min = '40';
+  stitchInput.max = '120';
+  stitchInput.step = '4';
+  stitchInput.value = '64';
+  stitchInput.addEventListener('input', () => cb.onStitch(Number(stitchInput.value)));
+  stitchLabel.append(stitchText, stitchInput);
+  panel.appendChild(stitchLabel);
+
+  yarnBtn.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    yarnBtn.setAttribute('aria-pressed', panel.hidden ? 'false' : 'true');
+  });
+
   const removeBtn = document.createElement('button');
   removeBtn.type = 'button';
   removeBtn.textContent = '🗑 Remove';
@@ -148,7 +257,7 @@ export function initUi(cb: UiCallbacks): Ui {
   hint.className = 'ugly-hint';
   hint.textContent = 'drag a photo onto the sweater · Ctrl+V pastes';
 
-  toolbar.append(addBtn, swatchWrap, cropBtn, removeBtn, hint);
+  toolbar.append(addBtn, swatchWrap, cropBtn, knitBtn, yarnBtn, removeBtn, hint);
 
   const veil = document.createElement('div');
   veil.className = 'dropveil';
@@ -158,7 +267,10 @@ export function initUi(cb: UiCallbacks): Ui {
   veilText.textContent = 'Drop it on the sweater 🧶';
   veil.appendChild(veilText);
 
-  document.body.append(toolbar, veil, fileInput);
+  const dock = document.createElement('div');
+  dock.className = 'dock';
+  dock.append(panel, toolbar);
+  document.body.append(dock, veil, fileInput);
 
   addBtn.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {
@@ -224,6 +336,15 @@ export function initUi(cb: UiCallbacks): Ui {
     },
     setCropMode(on: boolean) {
       cropBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    },
+    setKnitMode(on: boolean) {
+      knitBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      knitBtn.textContent = on ? '🧶 Knitted' : '🧶 Knit it';
+    },
+    setPalette(index: number) {
+      presetButtons.forEach((b, i) => {
+        b.setAttribute('aria-pressed', i === index ? 'true' : 'false');
+      });
     },
   };
 }

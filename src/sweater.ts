@@ -168,16 +168,24 @@ const COLLAR_STRIPES: number[][] = (() => {
 // --- drawing ---------------------------------------------------------------
 
 /** Draw the whole sweater: shadow, body, shading, ribbed bands, outline. */
-export function drawSweater(ctx: CanvasRenderingContext2D, base: string, outline: Path2D): void {
+export function drawSweater(
+  ctx: CanvasRenderingContext2D,
+  base: string,
+  outline: Path2D,
+  opts: { shadow?: boolean } = {},
+): void {
+  const shadow = opts.shadow ?? true;
   const ribFill = shade(base, -0.16);
   const ribLine = shade(base, -0.34);
   const outlineCol = shade(base, -0.45);
 
   ctx.save();
-  // Drop shadow, then the body in the base yarn colour.
-  ctx.shadowColor = 'rgba(60, 30, 10, 0.30)';
-  ctx.shadowBlur = 26;
-  ctx.shadowOffsetY = 14;
+  if (shadow) {
+    // Drop shadow, then the body in the base yarn colour.
+    ctx.shadowColor = 'rgba(60, 30, 10, 0.30)';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetY = 14;
+  }
   ctx.fillStyle = base;
   ctx.fill(outline, 'evenodd');
   ctx.shadowColor = 'transparent';

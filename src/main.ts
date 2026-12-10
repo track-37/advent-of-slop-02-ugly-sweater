@@ -18,6 +18,7 @@ import {
   layerSize,
 } from './layers';
 import { initUi, type Ui } from './ui';
+import { drawKnit, PALETTES } from './knit';
 
 const app = document.querySelector<HTMLElement>('#app');
 if (app === null) throw new Error('Missing #app in index.html');
@@ -44,6 +45,9 @@ let ch = 1;
 let rafPending = false;
 let cascade = 0;
 let cropMode = false;
+let knitMode = false;
+let paletteIndex = 0;
+let cols = 64;
 
 type Drag =
   | { kind: 'move'; id: number; dx: number; dy: number }
@@ -114,15 +118,31 @@ function render(): void {
   ctx.translate(fit.ox, fit.oy);
   ctx.scale(fit.scale, fit.scale);
 
-  drawSweater(ctx, state.base, OUTLINE);
+  if (knitMode) {
+    // The design, pixel by pixel, squeezed into yarn and repainted as stitches.
+    drawKnit(
+      ctx,
+      (g) => {
+        drawSweater(g, state.base, OUTLINE, { shadow: false });
+        g.save();
+        g.clip(OUTLINE, 'evenodd');
+        for (const l of state.layers) drawLayer(g, l);
+        g.restore();
+      },
+      PALETTES[paletteIndex]!,
+      cols,
+    );
+  } else {
+    drawSweater(ctx, state.base, OUTLINE);
 
-  // Photos stay on the sweater: clip to the silhouette (neck hole included).
-  ctx.save();
-  ctx.clip(OUTLINE, 'evenodd');
-  for (const l of state.layers) drawLayer(ctx, l);
-  ctx.restore();
+    // Photos stay on the sweater: clip to the silhouette (neck hole included).
+    ctx.save();
+    ctx.clip(OUTLINE, 'evenodd');
+    for (const l of state.layers) drawLayer(ctx, l);
+    ctx.restore();
+  }
 
-  const sel = findLayer(state.selected ?? -1);
+  const sel = knitMode ? undefined : findLayer(state.selected ?? -1);
   if (sel !== undefined) {
     if (cropMode) {
       drawCropFrame(ctx, sel);
@@ -276,7 +296,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const sel = findLayer(state.selected ?? -1);
   const hr = 18 / fit.scale;
 
-  if (sel !== undefined) {
+  if (sel !== undefined && !knitMode) {
     if (cropMode) {
       const mids = cropEdgeMids(sel);
       for (let i = 0; i < mids.length; i++) {
@@ -457,6 +477,20 @@ const ui: Ui = initUi({
     if (state.selected === null) return;
     setCropMode(!cropMode);
   },
+  onKnitToggle: () => {
+    knitMode = !knitMode;
+    ui.setKnitMode(knitMode);
+    requestRender();
+  },
+  onPalette: (index) => {
+    paletteIndex = index;
+    ui.setPalette(index);
+    requestRender();
+  },
+  onStitch: (n) => {
+    cols = n;
+    requestRender();
+  },
 });
 
 resize();
@@ -483,6 +517,9 @@ resize();
   selected: (): number | null => state.selected,
   base: (): string => state.base,
   cropMode: (): boolean => cropMode,
+  knitMode: (): boolean => knitMode,
+  cols: (): number => cols,
+  palette: (): string => PALETTES[paletteIndex]!.name,
   /** Sweater space -> client pixels, for aiming synthetic pointers. */
   toClient: (x: number, y: number): { x: number; y: number } => {
     const r = canvas.getBoundingClientRect();
