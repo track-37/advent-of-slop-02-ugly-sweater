@@ -30,6 +30,7 @@ export interface Ui {
   setPalette(index: number): void;
   setTextEditor(info: { text: string; size: number; colour: string } | null): void;
   showToast(msg: string): void;
+  openSearch(): void;
 }
 
 const SWATCHES = ['#b8232f', '#2a6b45', '#e6d8b8', '#d99a2b', '#2e7f74', '#7a4a7e'];
@@ -509,6 +510,16 @@ export function initUi(cb: UiCallbacks): Ui {
   const searchBtn = tool('🔍', 'Search');
   searchBtn.setAttribute('aria-pressed', 'false');
 
+  // Opened from the page itself (a tap on a bare sweater): the guard stops
+  // the very same tap's bubble-phase close handler from shutting it again.
+  let openGuard = false;
+  const openSearch = (): void => {
+    searchCard.hidden = false;
+    searchBtn.setAttribute('aria-pressed', 'true');
+    openGuard = true;
+    searchInput.focus();
+  };
+
   const searchCard = document.createElement('div');
   searchCard.className = 'search-card';
   searchCard.hidden = true;
@@ -736,6 +747,10 @@ export function initUi(cb: UiCallbacks): Ui {
   document.addEventListener('pointerdown', (e) => {
     const t = e.target;
     if (!(t instanceof HTMLElement) || t.id !== 'stage') return;
+    if (openGuard) {
+      openGuard = false;
+      return;
+    }
     let changed = false;
     if (!panel.hidden) {
       panel.hidden = true;
@@ -844,6 +859,9 @@ export function initUi(cb: UiCallbacks): Ui {
     },
     showToast(msg: string) {
       showToast(msg);
+    },
+    openSearch() {
+      openSearch();
     },
   };
 }

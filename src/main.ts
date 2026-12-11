@@ -399,6 +399,13 @@ function exportPng(): void {
 
 canvas.addEventListener('pointerdown', (e) => {
   const p = toSweater(e.clientX, e.clientY);
+
+  // A bare sweater's chest is a shortcut: tap it and the search opens.
+  if (state.layers.length === 0 && p.x >= 310 && p.x <= 690 && p.y >= 336 && p.y <= 560) {
+    ui.openSearch();
+    return;
+  }
+
   const sel = findLayer(state.selected ?? -1);
   const hr = 18 / fit.scale;
 
@@ -620,7 +627,25 @@ const ui: Ui = initUi({
     cols = n;
     requestRender();
   },
-  onAddText: () => addText(),
+  onAddText: () => {
+    // The text button is a toggle: with its card open, it minimises; with
+    // text already on the sweater, it reopens the card instead of stacking
+    // another line on top of itself.
+    const sel = findLayer(state.selected ?? -1);
+    if (sel !== undefined && sel.kind === 'text') {
+      select(null);
+      return;
+    }
+    for (let i = state.layers.length - 1; i >= 0; i--) {
+      const l = state.layers[i];
+      if (l !== undefined && l.kind === 'text') {
+        select(l.id);
+        requestRender();
+        return;
+      }
+    }
+    addText();
+  },
   onTextInput: (value) => {
     const l = findLayer(state.selected ?? -1);
     if (l !== undefined && l.kind === 'text') {

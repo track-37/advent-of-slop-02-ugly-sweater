@@ -10,7 +10,8 @@ Play it: <https://track-37.github.io/advent-of-slop-02-ugly-sweater/>
 ## Playing
 
 - **Add a photo** with 📷, by dragging a file anywhere onto the page, with
-  `Ctrl+V`, or with 🔍 Search.
+  `Ctrl+V`, or with 🔍 Search — which a tap on a bare sweater's chest also
+  opens.
 - **Search** queries Wikimedia Commons and Openverse — the two open image
   sources that speak CORS to a browser — in parallel; a dead source costs
   nothing but its share of the grid, and a sliding bar says so while they
@@ -24,8 +25,10 @@ Play it: <https://track-37.github.io/advent-of-slop-02-ugly-sweater/>
   ✂ Crop swaps the furniture for a dashed frame whose four handles trim the
   source image.
 - **Aa Text** adds a line of words and opens a card with the words themselves,
-  six yarn colours and a size slider. Text drags, scales and rotates like a
-  photo, and goes through the knit renderer like everything else.
+  six yarn colours and a size slider. The button is a toggle: with the card
+  open it minimises, and with words already on the sweater it reopens their
+  card instead of stacking another line. Text drags, scales and rotates like
+  a photo, and goes through the knit renderer like everything else.
 - **🎨 Yarn** opens the yarn card: the six base-yarn swatches (the ribbed
   collar, cuffs and hem follow them), the palettes — Christmas classic, Neon
   ugly, Pastel nap, Granny square — and a stitches slider from chunky to 240
