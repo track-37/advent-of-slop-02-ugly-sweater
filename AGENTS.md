@@ -59,3 +59,26 @@ A push made before that fails in the "Publish" workflow: run it again (`gh run r
 
 To be listed on the calendar, the repository is public and belongs to the person's own account, not an
 organization. They submit the address of the page and of the repository on the day's page.
+
+## What is here, day 2 specifically
+
+- `src/sweater.ts`: the silhouette, the ribbed bands and the fit transform, in
+  a fixed 1000×900 sweater space that contain-fits any window.
+- `src/layers.ts`: photo and text layers — geometry, the crop rect, hit tests,
+  and the selection / crop furniture.
+- `src/knit.ts`: the knit renderer. The design is drawn one pixel per stitch,
+  squeezed to the nearest yarn by redmean distance, repainted as V-stitches
+  with a wobble; the sprite bitmap sizes itself against phone canvas limits.
+- `src/search.ts`: Wikimedia Commons + Openverse queries, and the CORS-blob
+  fetch. A tainted canvas cannot be knitted, so a host that refuses
+  cross-origin gets a toast, not a crash.
+- `src/ui.ts`: toolbar, floating cards (stacked, never overlapping), drop veil,
+  toasts. `src/main.ts`: the pointer state machine, the export, and the
+  `paintBackdrop` the page and the saved PNG share.
+- `window.sweater` is a debug handle for headless tests: `addDataUrl`,
+  `layers`, `selected`, `handles`, `toClient`, `exportDataUrl`. Test scripts
+  live in `/tmp/opencode` (`sweater-r*.mjs`); serve builds with
+  `pnpm preview --port 4173 --strictPort` detached (`setsid nohup`), and check
+  the port is not squatted by an older session before trusting a preview URL.
+- The mobile layout collapses the toolbar to icons below 720 px and stacks the
+  floating cards above the dock; buttons keep their names via `aria-label`.

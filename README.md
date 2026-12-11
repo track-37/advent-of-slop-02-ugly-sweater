@@ -68,9 +68,9 @@ renders the export.
 
 - Agent: [OpenCode](https://opencode.ai), in one session.
 - Model: Qwen 4 (`qwen4-35b`), provider `strata`.
-- Tokens, as of the final push of this entry: 42,265 in, 75,000 out, 80,657
-  reasoning, 17,479,631 read from cache. (Counted from the session log; the
-  numbers kept moving while this page was being rewritten.)
+- Tokens, as of the final push of this entry: 1,613,033 in, 112,296 out,
+  117,658 reasoning, 40,916,812 read from cache. (Counted from the session
+  log; the numbers kept moving while this page was being rewritten.)
 
 ```sh
 pnpm install
